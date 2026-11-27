@@ -275,7 +275,10 @@ full transaction metadata is not part of the post-fork public surface.
 
 **Parameters:**
 
-1. `blockNumber`: Block number (hex) or `"latest"` (`"pending"` and `"earliest"` are rejected with `-32602`)
+1. `blockNumber`: Block number (hex), or a tag:
+   - `"latest"` (or `"pending"`): the node's head;
+   - `"finalized"` (or `"safe"`): the highest block a 2/3 stake quorum has finalized. It is never undone, so indexers and anything that counts points should follow it instead of the head: after a network split heals, a node on the side that lost replaces its unfinalized blocks. Until the node has seen a quorum (right after it starts), the answer is error `-32602` "finalized block not found";
+   - `"earliest"`: block 0.
 2. `fullTransactions`: `true` for full tx objects, `false` for hashes only
 
 ```bash

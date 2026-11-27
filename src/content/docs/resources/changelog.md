@@ -9,6 +9,10 @@ Notable milestones and updates for the Mersennet ecosystem.
 
 ## November 2026
 
+### The Network Heals Itself After a Split
+
+- **30 Nov, release `4550b8b`** (no protocol switch, no deadline; recommended for every validator and node operator; [install command](/validators/run-a-node/#step-2--install-one-command), x86-64 and ARM64). If part of the network loses contact with the rest for a while, the two parts keep producing blocks without finality. Until now, getting back to one chain after contact returned needed operators to reset their nodes; with this release the nodes agree on one chain by themselves within about a minute, and finality comes back. Nodes on older builds keep working alongside it. **For developers**: [`eth_getBlockByNumber`](/developers/rpc/methods/#eth_getblockbynumber) accepts `"finalized"` and `"safe"` (the latest block a 2/3 quorum finalized, never undone), plus `"earliest"` and `"pending"`.
+
 ### Precompile Calls from Contracts
 
 - **24 Nov, release `0b3596d`**, required before block 4,567,200 (Mon 30 Nov, ~11:50 UTC; live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades)). A consensus fix for how the order-book and staking precompiles handle calls made from contracts. Validators upgrade with the [install command](/validators/run-a-node/#step-2--install-one-command) (keys, identity and state are kept); a node still on an older build at that block falls out of step and is jailed. Wallets, traders and apps need to do nothing.

@@ -3093,7 +3093,10 @@ full transaction metadata is not part of the post-fork public surface.
 
 **Parameters:**
 
-1. `blockNumber`: Block number (hex) or `"latest"` (`"pending"` and `"earliest"` are rejected with `-32602`)
+1. `blockNumber`: Block number (hex), or a tag:
+   - `"latest"` (or `"pending"`): the node's head;
+   - `"finalized"` (or `"safe"`): the highest block a 2/3 stake quorum has finalized. It is never undone, so indexers and anything that counts points should follow it instead of the head: after a network split heals, a node on the side that lost replaces its unfinalized blocks. Until the node has seen a quorum (right after it starts), the answer is error `-32602` "finalized block not found";
+   - `"earliest"`: block 0.
 2. `fullTransactions`: `true` for full tx objects, `false` for hashes only
 
 ```bash
@@ -7612,6 +7615,10 @@ Notable milestones and updates for the Mersennet ecosystem.
 ---
 
 ## November 2026
+
+### The Network Heals Itself After a Split
+
+- **30 Nov, release `4550b8b`** (no protocol switch, no deadline; recommended for every validator and node operator; [install command](/validators/run-a-node/#step-2--install-one-command), x86-64 and ARM64). If part of the network loses contact with the rest for a while, the two parts keep producing blocks without finality. Until now, getting back to one chain after contact returned needed operators to reset their nodes; with this release the nodes agree on one chain by themselves within about a minute, and finality comes back. Nodes on older builds keep working alongside it. **For developers**: [`eth_getBlockByNumber`](/developers/rpc/methods/#eth_getblockbynumber) accepts `"finalized"` and `"safe"` (the latest block a 2/3 quorum finalized, never undone), plus `"earliest"` and `"pending"`.
 
 ### Precompile Calls from Contracts
 
