@@ -6080,7 +6080,7 @@ Mersennet Trade is live at **[https://trade.mersennet.com](https://trade.mersenn
 | **Order Types** | Limit and Market (GTC/IOC/FOK, post-only, on-chain good-till-date expiry) placed directly on the precompile. **Stop, Stop-limit, Trailing stop, TWAP** are armed in your browser and executed as wallet-signed orders when they trigger — silently with one-click trading, otherwise with a wallet popup at trigger time; they fire while a Mersennet Trade tab is open. **Scale** places a ladder of limit orders at once; **Chase** re-pegs a post-only order to the top of the book (needs one-click). |
 | **Ticks** | BTC trades on $10 and ETH on $1 integer ticks; since block 1,569,600 MRSN, SOL and ARB trade on **$0.01 ticks** (`priceScale` 100 on chain — the terminal shows human prices everywhere). |
 | **One-click trading** | An **agent key** kept in your browser, granted on-chain by your wallet (`setAgent` on the precompile, ~7 days, two confirmations to set up: the grant and 0.5 MRSN of gas — about 7,000 orders at the 1 gwei floor). It signs orders, TP/SL and conditional orders without popups; orders, positions and collateral stay on your main wallet; the key can never withdraw. Leftover gas is never lost: it stays in the key, **Revoke** (Settings) sweeps it back to your wallet, and enabling again after the 7-day permission lapses reuses the same key and balance. Live since block 1,569,600 (Sat 19 Sep 2026, 19:23 UTC). |
-| **Fees** | The testnet charges **no trading fee**; the planned schedule shown in the terminal starts at 0% maker / 0.035% taker and falls with 30-day volume |
+| **Fees** | The testnet charges **no trading fee** |
 | **Funding** | Every 8 hours (typical rates ±0.01% per interval) |
 | **Collateral** | Native MRSN plus registered tokens (MockUSDC, the test USDC, at 90% weight), fully escrowed on-chain by the precompile. From block 1,605,600 one collateral unit is **one MRSN**, realized PnL is **settled into collateral at every fill** (a closed trade's profit is withdrawable; a loss beyond your collateral is booked as protocol bad debt), initial margin is **10%** (10× max leverage), **maintenance margin 5%** with **keeper liquidations** (anyone may call `liquidate(address)` on the precompile; an account below maintenance is closed on the book, a 1% fee on the closed notional is split between the keeper and the insurance fund, and the fund covers losses the collateral could not — the network runs a default keeper), and **self-trade prevention** cancels your own resting order instead of filling it. A position can always be *reduced*, however deep under water. Before that height collateral units were wei and PnL was tracked but not settled; balances are divided by 10¹⁸ once at the switch, so a deposit of 100 MRSN made before it is still 100 MRSN after (the terminal, API and SDKs convert for the current era), and a position whose equity is below 5% of its notional in the switch block is closed by the keeper. **Testnet unit convention:** margin and PnL are computed in the markets' quote units, and one MRSN of collateral counts as one quote unit (MockUSDC counts 1:1 at 90% weight) — there is no MRSN/USD conversion in the margin engine yet, so leverage and PnL read as if MRSN were the quote currency. |
 | **Chain** | Mersennet Testnet (Chain ID 131071) |
@@ -6762,7 +6762,7 @@ Mersennet is designed for builders. Whether you're deploying a simple ERC-20, bu
 | 4. Deploy a smart contract | [Hardhat Quick Start](/developers/quick-start/hardhat/) |
 | 5. Explore the architecture | [Consensus](/architecture/consensus/) · [Tokenomics](/architecture/tokenomics/) |
 | 6. Learn about privacy | [Privacy on Mersennet](/privacy/overview/) |
-| 7. Run a node (one command, in sync in a minute) and earn points | [Run a Node](/validators/run-a-node/) |
+| 7. Run a node (one command, in sync in minutes) and earn points | [Run a Node](/validators/run-a-node/) |
 | 8. Become a validator with 1,000 MRSN | [Become a Validator](/validators/become-a-validator/) |
 | 9. Read the whitepaper | [Whitepaper](/whitepaper/) |
 
@@ -6855,7 +6855,7 @@ One command on any Ubuntu 22.04+ / Debian 12+ server (4 vCPU, 8 GB RAM and a 100
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --operator 0xYOUR_WALLET
 ```
 
-The installer verifies the signed release, restores the latest state snapshot and starts a hardened systemd service; the node is in sync in about a minute. `--operator` is your wallet: the node signs a statement naming it, the network verifies your node automatically within about ten minutes, and it appears on the [explorer's Network page](https://explorer.mersennet.com/network) with your badge. Check it any time with `mersennet-check`. Guide: [Run a Node](/validators/run-a-node/).
+The installer verifies the signed release, restores the latest state snapshot and starts a hardened systemd service; the node is in sync in minutes. `--operator` is your wallet: the node signs a statement naming it, the network verifies your node automatically within about ten minutes, and it appears on the [explorer's Network page](https://explorer.mersennet.com/network) with your badge. Check it any time with `mersennet-check`. Guide: [Run a Node](/validators/run-a-node/).
 
 ## 4. Become a validator
 
@@ -6999,7 +6999,7 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
     [Open the terminal](https://trade.mersennet.com)
   </Card>
   <Card title="Stake and run a node" icon="seti:powershell">
-    Run a full node in one command (in sync in about a minute), earn 500 points a day as a verified node runner, and register as a validator with 1,000 MRSN — the set is open. Or simply delegate MRSN to a validator for a share of block rewards.
+    Run a full node in one command (in sync in minutes), earn 500 points a day as a verified node runner, and register as a validator with 1,000 MRSN: the set is open. Or simply delegate MRSN to a validator for a share of block rewards.
 
     [Test the network](/getting-started/test-the-network/) ·
     [Run a node](/validators/run-a-node/) ·
@@ -7923,7 +7923,7 @@ Approximately **2 seconds** per block on the current testnet. Blocks are final a
 
 ### Can I run a node?
 
-Yes, in one command on any Ubuntu 22.04+/Debian 12+ server: `curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash`. Fresh nodes start from a signed state snapshot and are in sync in about a minute. See [Run a Node](/validators/run-a-node/).
+Yes, in one command on any Ubuntu 22.04+/Debian 12+ server: `curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash`. Fresh nodes start from a signed state snapshot and are in sync in minutes. See [Run a Node](/validators/run-a-node/).
 
 ### Can I become a validator?
 
@@ -8058,7 +8058,7 @@ Consensus changes activate at announced block heights, listed with live time est
 | Surface | Limit |
 |---|---|
 | Faucet | 1 drip (1,001 MRSN) per address per hour; at most 3 drips per address and 3 per connection (IP) every 24 hours; 1 mock-token claim per token per address per hour |
-| Public RPC (`rpc.mersennet.com`) | Fair use behind Cloudflare; `admin_*`, `debug_*`, `miner_*`, `personal_*` are not exposed; `eth_getLogs` spans up to 2,000 blocks per call. Heavy users should [run their own node](/validators/run-a-node/) — it is in sync in about a minute |
+| Public RPC (`rpc.mersennet.com`) | Fair use behind Cloudflare; `admin_*`, `debug_*`, `miner_*`, `personal_*` are not exposed; `eth_getLogs` spans up to 2,000 blocks per call. Heavy users should [run their own node](/validators/run-a-node/): it is in sync in minutes |
 | Trade API | 600 requests per minute per IP; 60 per minute on sensitive endpoints (keys, agents, alerts, auth) |
 
 Limits protect the network for everyone and may be tightened during abuse without notice.
@@ -8576,7 +8576,7 @@ Mount it first (e.g. at `/mnt/blockstorage`) and pass `--data-dir` in Step 2. Th
 
 ## Step 2 — Install (one command)
 
-Run from **any directory** — it downloads the latest release, verifies its signature and checksum, installs the binary and config, creates a `mersennet` system user, restores the latest **state snapshot** (about 16 GB, SHA-256 verified) so the node only has to sync the last few hours instead of replaying the whole chain, and starts a hardened systemd service:
+Run from **any directory** — it downloads the latest release, verifies its signature and checksum, installs the binary and config, creates a `mersennet` system user, restores the latest **state snapshot** (about 19 GB, SHA-256 verified) so the node only has to sync the last few hours instead of replaying the whole chain, and starts a hardened systemd service:
 
 ```bash
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash
@@ -8636,7 +8636,7 @@ Data dir     /mnt/blockstorage/mersennet — 16G used, 264G free on /mnt/blockst
 Node key     /mnt/blockstorage/mersennet/keys/node_key.json (back this up to keep your peer identity)
 ```
 
-- **syncing → catching up → in sync** is the normal sequence. A fresh install starts from a snapshot taken within the last six hours, so it is usually in sync within a minute or two; the line shows the measured rate and an ETA. Run `mersennet-check` again later.
+- **syncing → catching up → in sync** is the normal sequence. A fresh install starts from a snapshot taken within the last six hours, so it is usually in sync within a few minutes; the line shows the measured rate and an ETA. Run `mersennet-check` again later.
 - **Visibility: visible** means the public RPC node is receiving your gossip. Your node is then listed on the [explorer's Network page](https://explorer.mersennet.com/network) under *Network nodes* as a community node — by network prefix plus the id printed here, so you can recognise it without your full IP being published.
 - **Peers 0** for more than a minute means outbound UDP+TCP 30303 is blocked on your host or provider firewall.
 - **Binary: update available** means a new release is out — re-run the Step 2 command to upgrade in place.
@@ -8760,7 +8760,7 @@ curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --reset-
 
 **Where does the 1,000,000 MRSN come from and how do I get it?** It is the genesis stake of the four founding validators, written into the genesis config before the chain started. You do not need it: the minimum self-stake for a new validator is 1,000 MRSN.
 
-**How long does the first sync take?** A few minutes: the installer restores the latest published state snapshot (taken every six hours, about 16 GB compressed, SHA-256 verified) and the node then replays only the blocks since. Replaying the whole chain from genesis (`--from-genesis`) takes about six hours on 8 vCPUs. Some blocks from October, made by a validator still on an old build, no longer re-derive their hash from the copy other nodes store; the node checks that stretch of history against a checkpoint built into the release (block 4,264,001) instead. The node verifies every block it imports on top of the snapshot.
+**How long does the first sync take?** Usually 10 to 20 minutes on a server with a fast connection: the installer downloads and unpacks the latest published state snapshot (taken every six hours, about 19 GB compressed, SHA-256 verified) and the node then replays only the blocks since. Replaying the whole chain from genesis (`--from-genesis`) takes about six hours on 8 vCPUs. Some blocks from October, made by a validator still on an old build, no longer re-derive their hash from the copy other nodes store; the node checks that stretch of history against a checkpoint built into the release (block 4,264,001) instead. The node verifies every block it imports on top of the snapshot.
 
 **Why is `data/state/blobs` so large, and can I shrink it?** Mostly block history: every block since genesis (over 4 million), which the database keeps as separate files once a record is large. About half of it on a long-running node is dead space: the database (sled) frees an old copy of a record only through bookkeeping it loses when the node restarts at the wrong moment, and the file then stays on disk with nothing pointing at it. So `data/state` is about 130 GB in November 2026 and grows by about 1.7 GB a day. Do not delete files there yourself: the database would be corrupt and the node would need `--reset-state`. A validator does not need the history: re-run the installer with `--prune` (Step 2) and the node ends at about 3 GB (it gathers dead space again at 1 to 2 GB a day; `sudo mersennet-compact` gives it back). A node that keeps every block (explorer, indexer, RPC) can drop the dead space with `--compact`: 130 GB became 76 GB in our test, with the node stopped for about 75 minutes on 8 vCPUs, and it needs free disk of about three quarters of `data/state`; afterwards the node rebuilds its transaction index in the background, so lookups of old transactions by hash answer again once that finishes (about 45 minutes for the whole chain). Both run `mersennet-compact`, which keeps the old copy until the node has started on the new one and confirmed its state root.
 
