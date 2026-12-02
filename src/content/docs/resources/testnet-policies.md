@@ -31,7 +31,7 @@ Consensus changes activate at announced block heights, listed with live time est
 | Surface | Limit |
 |---|---|
 | Faucet | 1 drip (1,001 MRSN) per address per hour; at most 3 drips per address and 3 per connection (IP) every 24 hours; 1 mock-token claim per token per address per hour |
-| Public RPC (`rpc.mersennet.com`) | Fair use behind Cloudflare; `admin_*`, `debug_*`, `miner_*`, `personal_*` are not exposed; `eth_getLogs` spans up to 2,000 blocks per call. Heavy users should [run their own node](/validators/run-a-node/) — it is in sync in about a minute |
+| Public RPC (`rpc.mersennet.com`) | Fair use behind Cloudflare; `admin_*`, `debug_*`, `miner_*`, `personal_*` are not exposed; `eth_getLogs` spans up to 2,000 blocks per call. Heavy users should [run their own node](/validators/run-a-node/): it is in sync in minutes |
 | Trade API | 600 requests per minute per IP; 60 per minute on sensitive endpoints (keys, agents, alerts, auth) |
 
 Limits protect the network for everyone and may be tightened during abuse without notice.

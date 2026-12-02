@@ -72,7 +72,7 @@ Approximately **2 seconds** per block on the current testnet. Blocks are final a
 
 ### Can I run a node?
 
-Yes, in one command on any Ubuntu 22.04+/Debian 12+ server: `curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash`. Fresh nodes start from a signed state snapshot and are in sync in about a minute. See [Run a Node](/validators/run-a-node/).
+Yes, in one command on any Ubuntu 22.04+/Debian 12+ server: `curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash`. Fresh nodes start from a signed state snapshot and are in sync in minutes. See [Run a Node](/validators/run-a-node/).
 
 ### Can I become a validator?
 

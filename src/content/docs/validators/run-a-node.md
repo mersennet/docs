@@ -36,7 +36,7 @@ Mount it first (e.g. at `/mnt/blockstorage`) and pass `--data-dir` in Step 2. Th
 
 ## Step 2 — Install (one command)
 
-Run from **any directory** — it downloads the latest release, verifies its signature and checksum, installs the binary and config, creates a `mersennet` system user, restores the latest **state snapshot** (about 16 GB, SHA-256 verified) so the node only has to sync the last few hours instead of replaying the whole chain, and starts a hardened systemd service:
+Run from **any directory** — it downloads the latest release, verifies its signature and checksum, installs the binary and config, creates a `mersennet` system user, restores the latest **state snapshot** (about 19 GB, SHA-256 verified) so the node only has to sync the last few hours instead of replaying the whole chain, and starts a hardened systemd service:
 
 ```bash
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash
@@ -96,7 +96,7 @@ Data dir     /mnt/blockstorage/mersennet — 16G used, 264G free on /mnt/blockst
 Node key     /mnt/blockstorage/mersennet/keys/node_key.json (back this up to keep your peer identity)
 ```
 
-- **syncing → catching up → in sync** is the normal sequence. A fresh install starts from a snapshot taken within the last six hours, so it is usually in sync within a minute or two; the line shows the measured rate and an ETA. Run `mersennet-check` again later.
+- **syncing → catching up → in sync** is the normal sequence. A fresh install starts from a snapshot taken within the last six hours, so it is usually in sync within a few minutes; the line shows the measured rate and an ETA. Run `mersennet-check` again later.
 - **Visibility: visible** means the public RPC node is receiving your gossip. Your node is then listed on the [explorer's Network page](https://explorer.mersennet.com/network) under *Network nodes* as a community node — by network prefix plus the id printed here, so you can recognise it without your full IP being published.
 - **Peers 0** for more than a minute means outbound UDP+TCP 30303 is blocked on your host or provider firewall.
 - **Binary: update available** means a new release is out — re-run the Step 2 command to upgrade in place.
@@ -220,7 +220,7 @@ curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --reset-
 
 **Where does the 1,000,000 MRSN come from and how do I get it?** It is the genesis stake of the four founding validators, written into the genesis config before the chain started. You do not need it: the minimum self-stake for a new validator is 1,000 MRSN.
 
-**How long does the first sync take?** A few minutes: the installer restores the latest published state snapshot (taken every six hours, about 16 GB compressed, SHA-256 verified) and the node then replays only the blocks since. Replaying the whole chain from genesis (`--from-genesis`) takes about six hours on 8 vCPUs. Some blocks from October, made by a validator still on an old build, no longer re-derive their hash from the copy other nodes store; the node checks that stretch of history against a checkpoint built into the release (block 4,264,001) instead. The node verifies every block it imports on top of the snapshot.
+**How long does the first sync take?** Usually 10 to 20 minutes on a server with a fast connection: the installer downloads and unpacks the latest published state snapshot (taken every six hours, about 19 GB compressed, SHA-256 verified) and the node then replays only the blocks since. Replaying the whole chain from genesis (`--from-genesis`) takes about six hours on 8 vCPUs. Some blocks from October, made by a validator still on an old build, no longer re-derive their hash from the copy other nodes store; the node checks that stretch of history against a checkpoint built into the release (block 4,264,001) instead. The node verifies every block it imports on top of the snapshot.
 
 **Why is `data/state/blobs` so large, and can I shrink it?** Mostly block history: every block since genesis (over 4 million), which the database keeps as separate files once a record is large. About half of it on a long-running node is dead space: the database (sled) frees an old copy of a record only through bookkeeping it loses when the node restarts at the wrong moment, and the file then stays on disk with nothing pointing at it. So `data/state` is about 130 GB in November 2026 and grows by about 1.7 GB a day. Do not delete files there yourself: the database would be corrupt and the node would need `--reset-state`. A validator does not need the history: re-run the installer with `--prune` (Step 2) and the node ends at about 3 GB (it gathers dead space again at 1 to 2 GB a day; `sudo mersennet-compact` gives it back). A node that keeps every block (explorer, indexer, RPC) can drop the dead space with `--compact`: 130 GB became 76 GB in our test, with the node stopped for about 75 minutes on 8 vCPUs, and it needs free disk of about three quarters of `data/state`; afterwards the node rebuilds its transaction index in the background, so lookups of old transactions by hash answer again once that finishes (about 45 minutes for the whole chain). Both run `mersennet-compact`, which keeps the old copy until the node has started on the new one and confirmed its state root.
 
