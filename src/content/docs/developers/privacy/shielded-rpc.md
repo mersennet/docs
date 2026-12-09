@@ -34,7 +34,7 @@ Public per-market stats for the most recent batch-auction tick: `{ markets: [{ m
 | Method | Purpose |
 |---|---|
 | `mersennet_submitShieldedTransfer({ envelopeBincodeHex })` | Private P2P transfer: input nullifiers, output commitments, Noir proof. |
-| `mersennet_submitShield({ envelopeBincodeHex })` | Transparent → shielded. The envelope is the bincode encoding of `ShieldTx { from: Address, amount: U256, outputCommitment: Fr, encryptedOutput: Vec<u8>, proof: CircuitProof }` — the debited EOA (`tx.origin` must equal it), the amount, the new note's commitment, the note ciphertext for the recipient and the output-circuit proof (`commit(note) == outputCommitment`, `note.value == amount`). Anything else is rejected with `-32602 invalid shield envelope`. |
+| `mersennet_submitShield({ envelopeBincodeHex })` | Transparent → shielded. The envelope is the bincode encoding of `ShieldTx { from: Address, amount: U256, outputCommitment: Fr, encryptedOutput: Vec<u8>, proof: CircuitProof }`: the debited EOA (`tx.origin` must equal it), the amount, the new note's commitment, the note ciphertext for the recipient and the output-circuit proof (`commit(note) == outputCommitment`, `note.value == amount`). Anything else is rejected with `-32602 invalid shield envelope`. |
 | `mersennet_submitUnshield({ envelopeBincodeHex })` | Shielded → transparent: spent nullifier, recipient EOA, amount. |
 | `mersennet_submitShieldedOrder({ anchorRootHex, nullifierHex, newCommitmentHex, marketId, side, price, size, ownerPkHex, saltHex, tif?, gasLimit?, maxFeePerGas?, proofBytesHex? })` | Submit a threshold-encrypted shielded order intent; returns an `intentId`. |
 | `mersennet_submitLiquidationClaim({ claimBincodeHex })` | Bonded-liquidator-only encrypted liquidation claim. |
@@ -98,9 +98,9 @@ Subscribe via `eth_subscribe` (Ethereum-style) or `mersennet_subscribe` (Mersenn
 
 | Subscription | Params | Payload |
 |---|---|---|
-| `MersennetOrdersTrades` | `(marketId?)` | `{ taker, maker, market_id, side, price, size }` — price and size are decimal strings in chain units (divide the price by the market's `priceScale`) |
-| `MersennetOrdersBook` | `(marketId)` | reserved — accepted, not emitted by node 0.7.0 (poll `mersennet_orders_getOrderBook`) |
-| `BatchAuctionResults` | `(marketId?)` | reserved — batch auctions run in the privacy hard fork mode |
+| `MersennetOrdersTrades` | `(marketId?)` | `{ taker, maker, market_id, side, price, size }`; price and size are decimal strings in chain units (divide the price by the market's `priceScale`) |
+| `MersennetOrdersBook` | `(marketId)` | reserved: accepted, not emitted by node 0.7.0 (poll `mersennet_orders_getOrderBook`) |
+| `BatchAuctionResults` | `(marketId?)` | reserved: batch auctions run in the privacy hard fork mode |
 | `newShieldedRoot` | `()` | `{ blockNumber, newRoot, notesAdded, nullifiersAdded }` |
 | `newClearingPrice` | `(marketId?)` | `{ marketId, clearingPrice, matchedSize, intentCount }` |
 | `newAuctionSettled` | `(marketId?)` | `{ marketId, winnerBondCommitment, winningBid }` |
@@ -122,7 +122,7 @@ wscat -c wss://rpc.mersennet.com
 | `-32601` | Method not found |
 | `-32602` | Invalid params |
 | `-32603` | Internal error |
-| `-32604` | Forbidden: grant missing, expired, revoked, or out of scope — also returned for an unsigned `mersennet_orders_*` mutation on a node with `allow_unsigned_orders_rpc = false` |
+| `-32604` | Forbidden: grant missing, expired, revoked, or out of scope; also returned for an unsigned `mersennet_orders_*` mutation on a node with `allow_unsigned_orders_rpc = false` |
 | `-32605` | **Shielded methods are disabled until the privacy hard fork activates** |
 | `-32000` | Execution error: carries a descriptive message (e.g. proof rejected, stale anchor root, double-spent nullifier, liquidator not registered / bond below minimum) |
 

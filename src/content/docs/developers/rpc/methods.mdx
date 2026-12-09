@@ -85,7 +85,7 @@ Returns the current gas price in wei.
 
 ### eth_maxPriorityFeePerGas
 
-Always returns `0x0` — Mersennet has no priority tips.
+Always returns `0x0`: Mersennet has no priority tips.
 
 **Parameters:** None
 
@@ -108,7 +108,7 @@ curl -X POST https://rpc.mersennet.com \
 ```
 
 :::note
-`eth_feeHistory` returns an empty `reward` array (Mersennet has no priority tips). Some fee-estimation tooling doesn't expect this — pin a fixed `gasPrice` if estimation misbehaves.
+`eth_feeHistory` returns an empty `reward` array (Mersennet has no priority tips). Some fee-estimation tooling doesn't expect this. Pin a fixed `gasPrice` if estimation misbehaves.
 :::
 
 ---
@@ -131,7 +131,7 @@ Always returns `false` (nodes bootstrap from a snapshot and follow the chain liv
 
 ### eth_mining
 
-Always returns `false` — there is no proof-of-work; block production is a validator role, not "mining".
+Always returns `false`: there is no proof-of-work; block production is a validator role, not "mining".
 
 **Parameters:** None
 
@@ -152,7 +152,7 @@ Returns account balance in wei.
 **Parameters:**
 
 1. `address`: 20-byte address (hex)
-2. `blockNumber` (optional): accepted for compatibility but ignored — the node answers with the latest state
+2. `blockNumber` (optional): accepted for compatibility but ignored: the node answers with the latest state
 
 <Tabs syncKey="lang">
   <TabItem label="curl">
@@ -197,7 +197,7 @@ Returns nonce (transaction count) for an address.
 **Parameters:**
 
 1. `address`: 20-byte address (hex)
-2. `blockNumber` (optional): accepted for compatibility but ignored — always the latest state
+2. `blockNumber` (optional): accepted for compatibility but ignored (always the latest state)
 
 ---
 
@@ -208,7 +208,7 @@ Returns the bytecode at an address.
 **Parameters:**
 
 1. `address`: 20-byte address (hex)
-2. `blockNumber` (optional): accepted for compatibility but ignored — always the latest state
+2. `blockNumber` (optional): accepted for compatibility but ignored (always the latest state)
 
 ---
 
@@ -220,7 +220,7 @@ Returns the value at a storage slot.
 
 1. `address`: 20-byte address (hex)
 2. `slot`: Storage slot (hex)
-3. `blockNumber` (optional): accepted for compatibility but ignored — always the latest state
+3. `blockNumber` (optional): accepted for compatibility but ignored (always the latest state)
 
 ---
 
@@ -231,7 +231,7 @@ Executes a call without creating a transaction (read-only).
 **Parameters:**
 
 1. `callObject`: `{ from?, to, gas?, gasPrice?, value?, data? }`
-2. `blockNumber` (optional): accepted for compatibility but ignored — always the latest state
+2. `blockNumber` (optional): accepted for compatibility but ignored (always the latest state)
 
 ```bash
 curl -X POST https://rpc.mersennet.com \
@@ -586,8 +586,8 @@ Order-book and proof topics. The second parameter is a market id (integer or hex
 
 | Topic | Params | Event |
 |-------|--------|-------|
-| `MersennetOrdersTrades` | `[topic, marketId?]` | each fill: `{ taker, maker, market_id, side, price, size }` — price and size as decimal strings in chain units (divide the price by `priceScale`) |
-| `MersennetOrdersBook` | `[topic, marketId]` | reserved — accepted but not emitted by node 0.7.0; poll `mersennet_orders_getOrderBook` |
+| `MersennetOrdersTrades` | `[topic, marketId?]` | each fill: `{ taker, maker, market_id, side, price, size }`; price and size as decimal strings in chain units (divide the price by `priceScale`) |
+| `MersennetOrdersBook` | `[topic, marketId]` | reserved: accepted but not emitted by node 0.7.0; poll `mersennet_orders_getOrderBook` |
 | `BatchAuctionResults` | `[topic, marketId?]` | batch-auction clearing results (privacy hard fork mode) |
 | `newShieldedRoot` | `[topic]` | new shielded state root, every block |
 | `newClearingPrice` | `[topic, marketId?]` | uniform clearing price per tick (privacy hard fork mode) |
@@ -598,7 +598,7 @@ Order-book and proof topics. The second parameter is a market id (integer or hex
 {"jsonrpc":"2.0","id":3,"method":"mersennet_subscribe","params":["MersennetOrdersTrades", 1]}
 ```
 
-`mersennet_unsubscribe` takes the subscription id. The trade terminal's own feed (`wss://trade.mersennet.com/ws`) adds tickers, candles and account channels on top of these — see [Mersennet Trade](/ecosystem/trade/#rest-and-websocket-api).
+`mersennet_unsubscribe` takes the subscription id. The trade terminal's own feed (`wss://trade.mersennet.com/ws`) adds tickers, candles and account channels on top of these. See [Mersennet Trade](/ecosystem/trade/#rest-and-websocket-api).
 
 ---
 
@@ -614,7 +614,7 @@ Returns the network ID as a string (`"131071"`).
 
 ### net_peerCount
 
-Returns the number of connected peers — peers the node has actually received gossip from within the last minute.
+Returns the number of connected peers: peers the node has actually received gossip from within the last minute.
 
 **Parameters:** None
 
@@ -632,7 +632,7 @@ Returns the node's live gossip peers. Used by the [explorer's Network page](http
 
 **Parameters:** None
 
-**Returns:** array of `{ addr, firstSeenSecs, lastSeenSecs, heard }` — `heard` is `false` for addresses only learned from another node's peer list and not yet heard from directly.
+**Returns:** array of `{ addr, firstSeenSecs, lastSeenSecs, heard }`; `heard` is `false` for addresses only learned from another node's peer list and not yet heard from directly.
 
 ```bash
 curl -X POST https://rpc.mersennet.com \
@@ -701,7 +701,7 @@ curl -X POST https://rpc.mersennet.com \
 
 ---
 
-## Mersennet–Specific Methods
+## Mersennet-Specific Methods
 
 These methods mirror their `eth_` counterparts but use Mersennet's native format.
 
@@ -785,7 +785,7 @@ Same as `eth_getLogs`.
 
 ### mersennet_validators
 
-Returns the current **consensus set** — the validators producing blocks this epoch — with their voting stake (self-stake + delegations). Since the validator set opened, this is the active set (top 12 by stake, top 50 from block 2,127,600) recomputed at every hourly epoch; use `mersennet_validatorSet` for registrations, statuses and parameters.
+Returns the current **consensus set** (the validators producing blocks this epoch) with their voting stake (self-stake + delegations). Since the validator set opened, this is the active set (top 12 by stake, top 50 from block 2,127,600) recomputed at every hourly epoch; use `mersennet_validatorSet` for registrations, statuses and parameters.
 
 **Parameters:** None
 
@@ -865,7 +865,7 @@ curl -X POST https://rpc.mersennet.com \
 | `activeSet` | Identities producing blocks this epoch (sorted); `consensusValidators` is the engine's view and should match |
 | `status` | `pending` (registered this epoch), `active`, `standby` (eligible, ranked below `maxValidators`), `jailed`, `exiting` |
 | `proposedSlots` / `missedSlots` | Leader-slot accounting for the **current** epoch; a miss share above `jailMissBps` with at least `jailMinSlots` slots jails the validator for the next epoch (consecutive jails escalate 1, 2, 4… epochs from `jailEscalationHeight`; `timesJailed` is then the consecutive count) |
-| `benched` | `true` when the validator missed 3 leader slots this epoch (misses ≥ a tenth of its proposals) and is out of the leader rotation until the boundary — from `benchHeight`; it still votes |
+| `benched` | `true` when the validator missed 3 leader slots this epoch (misses ≥ a tenth of its proposals) and is out of the leader rotation until the boundary (from `benchHeight`); it still votes |
 | `selfStake`, `delegated`, `votingStake` | Wei, hex-encoded; ranking uses `votingStake` |
 
 ---
@@ -920,7 +920,7 @@ Returns the on-chain code-publication attestation for a contract, or `null` if n
 **Parameters:**
 
 1. `address`: Contract address (hex)
-2. `blockNumber` (optional): accepted for compatibility but ignored — always the latest state
+2. `blockNumber` (optional): accepted for compatibility but ignored (always the latest state)
 
 **Returns:** `{ contract, deployer, codeHash, metadataUri, publishedAtBlock }` or `null`.
 
@@ -928,12 +928,12 @@ Returns the on-chain code-publication attestation for a contract, or `null` if n
 
 ### mersennet_getCodeHash
 
-Returns the `codeHash` recorded in the contract's code-publication attestation (see `mersennet_getCodeAttestation`), or `null` if none was published — even when the address has code. Use `eth_getCode` for the raw bytecode.
+Returns the `codeHash` recorded in the contract's code-publication attestation (see `mersennet_getCodeAttestation`), or `null` if none was published, even when the address has code. Use `eth_getCode` for the raw bytecode.
 
 **Parameters:**
 
 1. `address`: Contract address (hex)
-2. `blockNumber` (optional): accepted for compatibility but ignored — always the latest state
+2. `blockNumber` (optional): accepted for compatibility but ignored (always the latest state)
 
 ---
 
@@ -941,9 +941,9 @@ Returns the `codeHash` recorded in the contract's code-publication attestation (
 
 The native order book engine accessible via RPC. The CLOB precompile is at address `0x0000000000000000000000000000000000000100`.
 
-**Orders route through consensus.** State-mutating CLOB calls (`submitOrder`, `cancelOrder`, `depositCollateral`) do not mutate state synchronously — they build a precompile transaction, submit it to the mempool, and return `{ accepted, txHash }`. The order takes effect when the transaction mines (~1-2 blocks, a few seconds). Poll `mersennet_orders_getOpenOrders` or subscribe to the `MersennetOrdersTrades` WebSocket topic to observe the result.
+**Orders route through consensus.** State-mutating CLOB calls (`submitOrder`, `cancelOrder`, `depositCollateral`) do not mutate state synchronously: they build a precompile transaction, submit it to the mempool, and return `{ accepted, txHash }`. The order takes effect when the transaction mines (~1-2 blocks, a few seconds). Poll `mersennet_orders_getOpenOrders` or subscribe to the `MersennetOrdersTrades` WebSocket topic to observe the result.
 
-On the public testnet the unsigned RPC path is **disabled** (`mersennet_orders.allow_unsigned_orders_rpc = false`, the default). State-mutating CLOB calls must be submitted as wallet-signed transactions to the precompile at `0x…0100` via `eth_sendRawTransaction` — see [Deployed Contracts](/resources/contracts/) for the Solidity interface. The unsigned `mersennet_orders_submitOrder`/`cancelOrder`/`depositCollateral` RPCs return error `-32604` unless a node is run locally with `allow_unsigned_orders_rpc = true`.
+On the public testnet the unsigned RPC path is **disabled** (`mersennet_orders.allow_unsigned_orders_rpc = false`, the default). State-mutating CLOB calls must be submitted as wallet-signed transactions to the precompile at `0x…0100` via `eth_sendRawTransaction` (see [Deployed Contracts](/resources/contracts/) for the Solidity interface). The unsigned `mersennet_orders_submitOrder`/`cancelOrder`/`depositCollateral` RPCs return error `-32604` unless a node is run locally with `allow_unsigned_orders_rpc = true`.
 
 ### mersennet_orders_addMarket (disabled)
 
@@ -971,7 +971,7 @@ List every CLOB market (genesis-seeded and permissionlessly created), sorted by 
 }
 ```
 
-`priceScale`: on-chain prices for the market are **human price × priceScale** (1 = integer prices). MRSN, SOL and ARB have carried `priceScale = 100` since block 1,569,600 (Sat 19 Sep 2026), so the `lastPrice` above (`0x2d11` = 11537) means $115.37 and the finest tick is $0.01; before that height the same market reported `priceScale: 1` and integer-dollar prices. Sizes are unchanged and notional = price × size ÷ priceScale. Read it from this method rather than assuming integers.
+`priceScale`: on-chain prices for the market are **human price × priceScale** (1 = integer prices). MRSN, SOL and ARB have carried `priceScale = 100` since block 1,569,600 (Sat 19 Sep 2026), so the `lastPrice` above (`0x2d11` = 11537) means \$115.37 and the finest tick is \$0.01; before that height the same market reported `priceScale: 1` and integer-dollar prices. Sizes are unchanged and notional = price × size ÷ priceScale. Read it from this method rather than assuming integers.
 
 ---
 
@@ -989,7 +989,7 @@ Submit a limit order to the CLOB. The order is packaged as a `placeOrder` precom
    - `size`: Order size (hex)
    - `tif`: Time-in-force: `"gtc"` (Good-Til-Cancel), `"ioc"` (Immediate-or-Cancel), `"fok"` (Fill-or-Kill)
 
-**Local dev node only** — the unsigned RPC path requires `mersennet_orders.allow_unsigned_orders_rpc = true`; public endpoints return `-32604`:
+**Local dev node only.** The unsigned RPC path requires `mersennet_orders.allow_unsigned_orders_rpc = true`; public endpoints return `-32604`:
 
 ```bash
 curl -X POST http://localhost:8545 \
@@ -1022,7 +1022,7 @@ Cancel an open order. Like `submitOrder`, this is a local-dev-node-only unsigned
 
 1. `orderId`: Order ID (hex string)
 
-**Returns:** `{ accepted, txHash }` like `submitOrder` — the cancel takes effect when the transaction mines.
+**Returns:** `{ accepted, txHash }` like `submitOrder`; the cancel takes effect when the transaction mines.
 
 ---
 
@@ -1113,7 +1113,7 @@ Every CLOB consensus switch and live parameter in one call: `switches` (`agentDe
 
 ### mersennet_orders_getLiquidatable
 
-Accounts below their maintenance margin at the head — the keeper feed. Anyone may call `liquidate(address)` on the CLOB precompile (`0x…0100`) for each: the account's resting orders are cancelled, its positions are closed on the book with IOC sweeps (PnL settles as usual), the insurance fund covers any loss the collateral could not, and a fee of 1% of the closed notional is split between the caller (credited to its collateral) and the fund. Returns `false` without reverting for a healthy account. Empty before the settlement switch.
+Accounts below their maintenance margin at the head: the keeper feed. Anyone may call `liquidate(address)` on the CLOB precompile (`0x…0100`) for each: the account's resting orders are cancelled, its positions are closed on the book with IOC sweeps (PnL settles as usual), the insurance fund covers any loss the collateral could not, and a fee of 1% of the closed notional is split between the caller (credited to its collateral) and the fund. Returns `false` without reverting for a healthy account. Empty before the settlement switch.
 
 ```json
 { "height": 1610000, "accounts": ["0x…"] }
@@ -1125,7 +1125,7 @@ Accounts below their maintenance margin at the head — the keeper feed. Anyone 
 
 Agent delegation (one-click trading): the agent keys an account has granted, and whether the feature is active on the network.
 
-An account grants a second key permission to trade for it with `setAgent(address agent, uint64 expiresAtBlock)` on the CLOB precompile (`0x…0100`); `revokeAgent(address agent)` ends it; `agentOf(address agent)` returns `(owner, expiresAtBlock)`. Transactions signed by an agent place and cancel orders **as the owner** — orders, positions and fills stay on the owner's account — while `depositCollateral` / `withdrawCollateral` and `setAgent` itself are never delegated. One agent key acts for one owner; an agent cannot grant agents; `expiresAtBlock = 0` means no expiry, otherwise at most ~90 days ahead. **Who is the caller?** From block 1,605,600 (`frameCallerHeight`) the precompile authorises on the call frame's `msg.sender`: a transaction sent directly acts as its signer, a contract calling the precompile acts as the contract. Before that height the transaction origin was used everywhere. The trade terminal's one-click trading is built on this (Settings → One-Click Trading).
+An account grants a second key permission to trade for it with `setAgent(address agent, uint64 expiresAtBlock)` on the CLOB precompile (`0x…0100`); `revokeAgent(address agent)` ends it; `agentOf(address agent)` returns `(owner, expiresAtBlock)`. Transactions signed by an agent place and cancel orders **as the owner** (orders, positions and fills stay on the owner's account), while `depositCollateral` / `withdrawCollateral` and `setAgent` itself are never delegated. One agent key acts for one owner; an agent cannot grant agents; `expiresAtBlock = 0` means no expiry, otherwise at most ~90 days ahead. **Who is the caller?** From block 1,605,600 (`frameCallerHeight`) the precompile authorises on the call frame's `msg.sender`: a transaction sent directly acts as its signer, a contract calling the precompile acts as the contract. Before that height the transaction origin was used everywhere. The trade terminal's one-click trading is built on this (Settings → One-Click Trading).
 
 **Parameters:**
 
@@ -1148,7 +1148,7 @@ An account grants a second key permission to trade for it with `setAgent(address
 ### mersennet_orders_depositCollateral
 
 Deposit collateral for margin trading. Routes through consensus as a
-`depositCollateral` precompile transaction from `address` — the amount is
+`depositCollateral` precompile transaction from `address`: the amount is
 escrowed from the account's native MRSN balance. **Units:** from block 1,605,600
 (`settlementHeight`) one collateral unit is **one MRSN** (`depositCollateral(100)`
 escrows 100 × 10¹⁸ wei); before that a unit was one wei. Returns
@@ -1158,13 +1158,13 @@ local-dev-node-only unsigned path (public endpoints return `-32604`).
 **Parameters:**
 
 1. `address`: Account address
-2. `amount`: Collateral units (hex) — whole MRSN from block 1,605,600, wei before
+2. `amount`: Collateral units (hex): whole MRSN from block 1,605,600, wei before
 
 ---
 
 ### mersennet_orders_setMarginParams (disabled)
 
-Disabled — margin parameters are consensus state set from node configuration;
+Disabled: margin parameters are consensus state set from node configuration;
 mutating them via RPC on a single node would fork the CLOB. Returns `-32601`.
 
 ---
@@ -1181,7 +1181,7 @@ Check if an account's position can be liquidated.
 
 ### mersennet_orders_liquidate (disabled)
 
-Disabled — liquidations are consensus state transitions and cannot be
+Disabled: liquidations are consensus state transitions and cannot be
 triggered via RPC on a single node. Returns `-32601`.
 
 ---
@@ -1322,10 +1322,10 @@ The following CLOB markets are registered on the testnet:
 | 4 | SOL | SOL perpetual, priced in USD |
 | 5 | ARB | ARB perpetual, priced in USD |
 
-Ids 6 (`E2E150`) and 7 (`E2E263`) also appear in `getMarkets`: they are internal end-to-end test listings with no liquidity — ignore them.
+Ids 6 (`E2E150`) and 7 (`E2E263`) also appear in `getMarkets`: they are internal end-to-end test listings with no liquidity. Ignore them.
 
 :::note
-Market creation is permissionless via the `createMarket` precompile call, so the live list may contain additional markets — query `mersennet_orders_getMarkets` for the current set.
+Market creation is permissionless via the `createMarket` precompile call, so the live list may contain additional markets: query `mersennet_orders_getMarkets` for the current set.
 :::
 
 ---

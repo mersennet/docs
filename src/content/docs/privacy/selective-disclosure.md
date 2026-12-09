@@ -18,7 +18,7 @@ A viewing grant is a capability you mint and hand to a grantee. It is **scoped**
 - **Revocable**: the grantor can revoke at any time, immediately invalidating future reads.
 
 ```ts
-// Pseudo-code over mersennet_viewGrantToken — the real call takes one object with
+// Pseudo-code over mersennet_viewGrantToken; the real call takes one object with
 // grantorCommitmentHex, grantorSigPubkeyHex, granteePubkeyHex, scopes[], startBlock?,
 // endBlock and the grantor's signatureHex (see the Shielded JSON-RPC reference).
 const { grantToken } = await rpc.viewGrantToken({

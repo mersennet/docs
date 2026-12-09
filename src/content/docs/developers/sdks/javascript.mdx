@@ -36,10 +36,10 @@ const wallet = new Wallet(process.env.PRIVATE_KEY!);
 const signer = (tx) => wallet.signTransaction(tx);
 
 const ack = await orders.submitOrder(
-  wallet.address, // owner — must be the signer's address
+  wallet.address, // owner: must be the signer's address
   1,              // market ID (MRSN)
   'buy',
-  '0x2c88',       // price: 11400 = $114.00 on MRSN (priceScale 100) — read the scale from getMarkets()
+  '0x2c88',       // price: 11400 = $114.00 on MRSN (priceScale 100); read the scale from getMarkets()
   '0xa',          // size
   'gtc',
   signer
@@ -60,7 +60,7 @@ curl -X POST https://rpc.mersennet.com \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}'
 
-# Place an order — LOCAL DEV NODE ONLY. The unsigned RPC path requires
+# Place an order: LOCAL DEV NODE ONLY. The unsigned RPC path requires
 # mersennet_orders.allow_unsigned_orders_rpc = true; public endpoints return
 # -32604. On public endpoints, sign a placeOrder transaction to the precompile
 # at 0x…0100 and submit it via eth_sendRawTransaction instead.
@@ -83,7 +83,7 @@ curl -X POST https://rpc.mersennet.com \
 npm install @mersennet/sdk
 ```
 
-Published on npm as [`@mersennet/sdk`](https://www.npmjs.com/package/@mersennet/sdk) from the [mersennet/sdk-ts](https://github.com/mersennet/sdk-ts) releases (MIT), with a signed provenance statement from GitHub Actions — `npm audit signatures` verifies that the tarball was built from the tagged source. Current version: 0.1.1.
+Published on npm as [`@mersennet/sdk`](https://www.npmjs.com/package/@mersennet/sdk) from the [mersennet/sdk-ts](https://github.com/mersennet/sdk-ts) releases (MIT), with a signed provenance statement from GitHub Actions: `npm audit signatures` verifies that the tarball was built from the tagged source. Current version: 0.1.1.
 
 Or from a checkout (`npm install && npm run build` in `sdk-ts/`, then `npm install /path/to/sdk-ts`).
 
@@ -135,7 +135,7 @@ console.log("Balance in wei:", wei.toString());
 
 ## Sending Transactions
 
-Sign locally and submit via `sendRawTransaction`. The SDK's `sendTransaction` **throws** (`'eth_sendTransaction is disabled; sign the transaction locally and call sendRawTransaction(rawHex)'`) — unlocked-account submission is not supported on any Mersennet node.
+Sign locally and submit via `sendRawTransaction`. The SDK's `sendTransaction` **throws** (`'eth_sendTransaction is disabled; sign the transaction locally and call sendRawTransaction(rawHex)'`): unlocked-account submission is not supported on any Mersennet node.
 
 ```javascript
 import { Wallet } from "ethers";
@@ -155,7 +155,7 @@ console.log("Tx hash:", txHash);
 ```
 
 :::tip
-For transactions from a wallet (e.g., browser), use ethers.js or viem with the Mersennet RPC — they sign locally and submit via `eth_sendRawTransaction` out of the box.
+For transactions from a wallet (e.g., browser), use ethers.js or viem with the Mersennet RPC: they sign locally and submit via `eth_sendRawTransaction` out of the box.
 :::
 
 ## Interacting with MersennetOrders
@@ -218,7 +218,7 @@ console.log("Collateral:", collateral);
 
 ### Submit Order
 
-Every mutating method in `MersennetOrders` requires a trailing signer — a
+Every mutating method in `MersennetOrders` requires a trailing signer: a
 function `(tx) => Promise<rawSignedHex>` (wrap ethers, viem, or any secp256k1
 signer). The SDK builds a `placeOrder` transaction to the CLOB precompile,
 your signer signs it locally, and the SDK broadcasts it via
@@ -236,7 +236,7 @@ const signer = (tx) => wallet.signTransaction(tx);
 // that transaction mines; read fills back via getOpenOrders/getOrderBook
 // or the transaction receipt.
 const ack = await orders.submitOrder(
-  wallet.address, // owner — must be the signer's address
+  wallet.address, // owner: must be the signer's address
   1,              // marketId
   "buy",          // "buy" | "sell"
   "0x2c88",       // price: 11400 = $114.00 at priceScale 100
@@ -250,7 +250,7 @@ console.log("Accepted:", ack.accepted, "tx:", ack.txHash);
 ### Cancel Order
 
 ```javascript
-// cancelOrder(owner, orderId, signer) — signed; the chain enforces ownership.
+// cancelOrder(owner, orderId, signer): signed; the chain enforces ownership.
 await orders.cancelOrder(wallet.address, 123, signer);
 ```
 
@@ -294,7 +294,7 @@ await orders.setAgent(owner.address, agent.address, head + 288_000, ownerSigner)
 
 // The agent sends and signs its own transaction (first argument = the sender,
 // so the SDK fetches the agent's nonce); the precompile books the order on the
-// owner's account — orders, positions and fills stay on the owner.
+// owner's account: orders, positions and fills stay on the owner.
 const agentSigner = (tx) => agent.signTransaction(tx);
 const mrsn = (await orders.getMarkets()).find((m) => m.symbol === "MRSN");
 await orders.submitOrder(
@@ -369,7 +369,7 @@ const tradeSubId = await sub.onTrade((trade) => {
 }, 1); // optional: market ID
 
 // Order book updates
-// MersennetOrdersBook is accepted by the node but not emitted in 0.7.0 — poll orders.getOrderBook(1) for book state.
+// MersennetOrdersBook is accepted by the node but not emitted in 0.7.0; poll orders.getOrderBook(1) for book state.
 const bookSubId = await sub.onBookUpdate((update) => {
   console.log("Book update:", update);
 }, 1);
@@ -379,7 +379,7 @@ sub.unsubscribe(blockSubId);
 ```
 
 :::note
-The public WebSocket endpoint `wss://rpc.mersennet.com` supports `eth_subscribe` (`newHeads`, `newPendingTransactions`, `logs`) and `mersennet_subscribe` (`MersennetOrdersTrades`, `newShieldedRoot`, `newStateProof`, …); every other JSON-RPC call must go over HTTPS. `MersennetOrdersBook` subscriptions are accepted but node 0.7.0 never emits them — poll `getOrderBook` instead. A node you run yourself needs `ws.enabled = true`.
+The public WebSocket endpoint `wss://rpc.mersennet.com` supports `eth_subscribe` (`newHeads`, `newPendingTransactions`, `logs`) and `mersennet_subscribe` (`MersennetOrdersTrades`, `newShieldedRoot`, `newStateProof`, …); every other JSON-RPC call must go over HTTPS. `MersennetOrdersBook` subscriptions are accepted but node 0.7.0 never emits them; poll `getOrderBook` instead. A node you run yourself needs `ws.enabled = true`.
 :::
 
 ## Full API Reference
@@ -394,7 +394,7 @@ The public WebSocket endpoint `wss://rpc.mersennet.com` supports `eth_subscribe`
 | | `getTransactionReceipt(hash)` | Transaction receipt |
 | | `call(tx)` | eth_call |
 | | `estimateGas(tx)` | eth_estimateGas |
-| | `sendTransaction(tx)` | **Disabled — throws.** Sign locally and use `sendRawTransaction(rawHex)` |
+| | `sendTransaction(tx)` | **Disabled: throws.** Sign locally and use `sendRawTransaction(rawHex)` |
 | | `sendRawTransaction(rawHex)` | eth_sendRawTransaction (locally signed) |
 | | `getChainId()` | Chain ID |
 | | `getGasPrice()` | Gas price (hex) |
@@ -408,10 +408,10 @@ The public WebSocket endpoint `wss://rpc.mersennet.com` supports `eth_subscribe`
 | | `getOpenOrders(owner)` | Open orders for an owner |
 | | `getPosition(owner, marketId)` | Position (`{ size, entry_price }`) via `eth_call` on the precompile |
 | | `getCollateral(owner)` | Collateral balance in collateral units, via `eth_call` on the precompile |
-| | `submitOrder(owner, marketId, side, price, size, tif, signer)` | Submit an order (signed precompile tx); `owner` is the transaction sender and must be the signer's address — when the sender is an agent key, the order lands on the granting owner's account |
+| | `submitOrder(owner, marketId, side, price, size, tif, signer)` | Submit an order (signed precompile tx); `owner` is the transaction sender and must be the signer's address; when the sender is an agent key, the order lands on the granting owner's account |
 | | `submitBatchOrder({ owner, orders }, signer)` | Submit several orders in sequence, each a signed tx (returns nothing; read back with `getOpenOrders`) |
 | | `cancelOrder(owner, orderId, signer)` | Cancel an order (signed precompile tx; the chain enforces ownership) |
-| | `depositCollateral(owner, amount, signer)` | Deposit (signed tx); `amount` in collateral units — use `toCollateralUnits` |
+| | `depositCollateral(owner, amount, signer)` | Deposit (signed tx); `amount` in collateral units (use `toCollateralUnits`) |
 | | `withdrawCollateral(owner, amount, signer)` | Withdraw (signed tx; the chain validates margin first); `amount` in collateral units |
 | | `collateralUnitsPerMrsn()` | Collateral units per MRSN in the current era (`10n ** 18n` before the settlement switch, `1n` from it), read from `getProtocol()` |
 | | `toCollateralUnits(mrsn)` | Human MRSN amount (`"10.5"`) → integer collateral units for the current era (floor) |

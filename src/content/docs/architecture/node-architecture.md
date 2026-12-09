@@ -326,7 +326,7 @@ Configuration:
 
 ## Transaction Formats
 
-**Standard Ethereum RLP is the canonical format.** `eth_sendRawTransaction` accepts legacy EIP-155, EIP-2930, and EIP-1559 envelopes, verifies the real Ethereum signing hash, and uses `keccak256(raw_rlp)` as the transaction hash — so MetaMask, ethers.js, and Foundry work with no adaptation, and the hash your wallet computes is the hash on chain.
+**Standard Ethereum RLP is the canonical format.** `eth_sendRawTransaction` accepts legacy EIP-155, EIP-2930, and EIP-1559 envelopes, verifies the real Ethereum signing hash, and uses `keccak256(raw_rlp)` as the transaction hash, so MetaMask, ethers.js, and Foundry work with no adaptation, and the hash your wallet computes is the hash on chain.
 
 A legacy custom binary format is also still accepted for internal tooling:
 

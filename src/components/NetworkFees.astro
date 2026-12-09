@@ -18,7 +18,7 @@ const ACTIONS = [
         <td>{a.label}</td>
         <td>{a.gas.toLocaleString('en-US')}</td>
         <td data-mrsn>{String(a.gas / 1e9)} MRSN</td>
-        <td data-usd>—</td>
+        <td data-usd>-</td>
       </tr>
     ))}
   </tbody>
@@ -40,7 +40,7 @@ const ACTIONS = [
         const row = table.querySelector(`tr[data-action="${a.key}"]`);
         if (!row) continue;
         row.querySelector('[data-mrsn]')!.textContent = `${short(a.mrsn)} MRSN`;
-        row.querySelector('[data-usd]')!.textContent = a.usd != null ? `$${a.usd.toFixed(4)}` : '—';
+        row.querySelector('[data-usd]')!.textContent = a.usd != null ? `$${a.usd.toFixed(4)}` : '-';
       }
       const meta = document.querySelector('[data-network-fees-meta]');
       if (meta) {

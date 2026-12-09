@@ -33,8 +33,8 @@ Exactly one validator is elected to produce each block. Election is deterministi
 leader(height, round) = validators[(height + round) mod validator_count]
 ```
 
-- `round` starts at 0 for every height. If the elected leader fails to produce a block within the round timeout, every node independently advances to `round + 1`, which rotates leadership to the next validator — no coordinator required.
-- Because the formula is pure, every node computes the same leader for the same `(height, round)` — non-leaders simply wait, import, and vote.
+- `round` starts at 0 for every height. If the elected leader fails to produce a block within the round timeout, every node independently advances to `round + 1`, which rotates leadership to the next validator: no coordinator required.
+- Because the formula is pure, every node computes the same leader for the same `(height, round)`: non-leaders simply wait, import, and vote.
 
 This gives:
 
@@ -68,7 +68,7 @@ This gives:
     │
     │  5. FINALIZATION
     │     └─ When votes covering ≥ 2/3 of total stake accumulate,
-    │        the height is finalized — rewards and state are committed
+    │        the height is finalized: rewards and state are committed
     │
     ▼
   Height N+1
@@ -76,7 +76,7 @@ This gives:
 
 ### Content-Committing Block Hash
 
-The block hash commits to the block's actual content — `parent_hash`, `timestamp`, `transactions_root`, `state_root`, `receipts_root`, gas usage, and transaction count — so a vote for a hash is a vote for the exact state transition, and every block is hash-linked to its parent. Imports reject any block whose `parent_hash` does not match the local head.
+The block hash commits to the block's actual content (`parent_hash`, `timestamp`, `transactions_root`, `state_root`, `receipts_root`, gas usage, and transaction count), so a vote for a hash is a vote for the exact state transition, and every block is hash-linked to its parent. Imports reject any block whose `parent_hash` does not match the local head.
 
 ## Block Finalization
 
@@ -87,13 +87,13 @@ T = ⌊2/3 × total_stake⌋
 finalized ⟺ Σ stake(voters for block_hash) ≥ T
 ```
 
-Votes are ECDSA signatures over a domain-separated digest of `(height, block_hash)`; each receiving node recovers the signer, checks it against the validator set, and accumulates stake until quorum. Finalized blocks are **irreversible** — there are no chain reorganizations.
+Votes are ECDSA signatures over a domain-separated digest of `(height, block_hash)`; each receiving node recovers the signer, checks it against the validator set, and accumulates stake until quorum. Finalized blocks are **irreversible**: there are no chain reorganizations.
 
 ## Validator-Set Updates
 
 The active set is recomputed at every **epoch boundary** (heights divisible by `validator_set.epoch_blocks`, 1,800 blocks ≈ 1 hour on the testnet), identically on every node from committed chain state:
 
-1. Judge the ending epoch: a validator that missed more than `jail_miss_bps` (20%) of its leader slots — with at least `jail_min_slots` (5) slots, or that was benched — is **jailed for the next epoch** (since block 1,569,600 consecutive jails escalate 1, 2, 4, 8, 16, 24 epochs); exits requested during the epoch are applied and the self-stake starts unbonding (`unbonding_blocks`, 7,200 ≈ 4 h); pending key rotations take effect. Within an epoch, from the same height, a leader that misses 3 slots is **benched**: out of the leader rotation until the boundary, still voting. No stake is lost for downtime.
+1. Judge the ending epoch: a validator that missed more than `jail_miss_bps` (20%) of its leader slots (with at least `jail_min_slots` (5) slots), or that was benched, is **jailed for the next epoch** (since block 1,569,600 consecutive jails escalate 1, 2, 4, 8, 16, 24 epochs); exits requested during the epoch are applied and the self-stake starts unbonding (`unbonding_blocks`, 7,200 ≈ 4 h); pending key rotations take effect. Within an epoch, from the same height, a leader that misses 3 slots is **benched**: out of the leader rotation until the boundary, still voting. No stake is lost for downtime.
 2. Rank eligible validators (registered in an earlier epoch, not jailed, self-stake ≥ minimum) by self-stake + delegations.
 3. The top `max_validators` (12; from block 2,127,600 `max_validators_after`, 50) become the consensus set for the epoch; the leader schedule and the 2/3-stake finality threshold use exactly this set.
 
@@ -134,7 +134,7 @@ When slashing is executed, tokens are taken from:
 ### Tombstone vs. Jail
 
 - **Tombstoned**: Permanently banned. Cannot rejoin.
-- **Jailed**: Excluded for 1, 2, 4, 8, 16 then 24 epochs (consecutive offences); eligible again automatically at the epoch boundary when the jail ends — there is no `unjail` call.
+- **Jailed**: Excluded for 1, 2, 4, 8, 16 then 24 epochs (consecutive offences); eligible again automatically at the epoch boundary when the jail ends: there is no `unjail` call.
 
 ## Block Structure
 
@@ -144,7 +144,7 @@ Every finalized block contains the following fields:
 |-------|------|-------------|
 | `number` | `u64` | Sequential block height starting from 0 (genesis) |
 | `hash` | `B256` | Content-committing Keccak-256 hash (binds parent, roots, timestamp) |
-| `parent_hash` | `B256` | Hash of the previous block — imports reject broken links |
+| `parent_hash` | `B256` | Hash of the previous block; imports reject broken links |
 | `chain_id` | `u64` | Network identifier (131071 for testnet) |
 | `state_root` | `B256` | Merkle root of the post-execution state trie |
 | `transactions` | `Vec<Transaction>` | Ordered list of transactions included in the block |

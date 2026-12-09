@@ -38,7 +38,7 @@ def encode_place_order(market_id: int, is_buy: bool, price: int, size: int, tif:
 acct = Account.from_key(os.environ["PRIVATE_KEY"])
 signed = acct.sign_transaction({
     "to": PRECOMPILE,
-    "data": encode_place_order(1, True, 11400, 10, 0),  # market 1 = MRSN, GTC buy at $114.00 (price_scale 100 — read it from get_markets())
+    "data": encode_place_order(1, True, 11400, 10, 0),  # market 1 = MRSN, GTC buy at $114.00 (price_scale 100; read it from get_markets())
     "value": 0,
     "gas": 300_000,
     "gasPrice": int(provider.gas_price(), 16),
@@ -62,7 +62,7 @@ curl -X POST https://rpc.mersennet.com \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}'
 
-# Place an order — LOCAL DEV NODE ONLY. The unsigned RPC path requires
+# Place an order: LOCAL DEV NODE ONLY. The unsigned RPC path requires
 # mersennet_orders.allow_unsigned_orders_rpc = true; public endpoints return
 # -32604. On public endpoints, sign a placeOrder transaction to the precompile
 # at 0x…0100 and submit it via eth_sendRawTransaction instead.
@@ -85,7 +85,7 @@ curl -X POST https://rpc.mersennet.com \
 pip install mersennet-sdk
 ```
 
-Published on PyPI as [`mersennet-sdk`](https://pypi.org/project/mersennet-sdk/) from the [mersennet/sdk-python](https://github.com/mersennet/sdk-python) releases (MIT) through PyPI trusted publishing — every upload comes from the tagged source in GitHub Actions, no upload token exists. Current version: 0.1.1. Import name: `mersennet`.
+Published on PyPI as [`mersennet-sdk`](https://pypi.org/project/mersennet-sdk/) from the [mersennet/sdk-python](https://github.com/mersennet/sdk-python) releases (MIT) through PyPI trusted publishing: every upload comes from the tagged source in GitHub Actions, no upload token exists. Current version: 0.1.1. Import name: `mersennet`.
 
 From a checkout:
 
@@ -213,7 +213,7 @@ underwater = orders.get_liquidatable()  # keeper feed: accounts below maintenanc
 units_per_mrsn = orders.collateral_units_per_mrsn()   # 10**18 before the switch, 1 from it
 units = orders.to_collateral_units("10.5")            # int, for depositCollateral / withdrawCollateral
 
-# Deposit: depositCollateral(uint256 amount), selector 0xbad4a01f — a signed tx like placeOrder
+# Deposit: depositCollateral(uint256 amount), selector 0xbad4a01f; a signed tx like placeOrder
 # (`acct` and `PRECOMPILE` as in the quick reference above).
 def encode_deposit_collateral(units: int) -> str:
     return "0xbad4a01f" + format(units, "064x")
@@ -312,7 +312,7 @@ all_positions = orders.get_positions("0xOwnerAddress")   # {market_id: {...}} fo
 
 Market creation is the `createMarket(symbol, tickSize, lotSize)` precompile
 call (100 MRSN listing fee), submitted as a signed transaction like
-`placeOrder` above — see [Deployed Contracts](/resources/contracts/) for the
+`placeOrder` above; see [Deployed Contracts](/resources/contracts/) for the
 Solidity interface.
 
 ### MersennetOrders reference
@@ -329,7 +329,7 @@ Solidity interface.
 | `to_collateral_units(mrsn)` | Human MRSN amount (`"10.5"`, `10`, `Decimal`) → integer collateral units for the current era (floor) |
 | `get_agents(owner)` | Agent keys granted by `owner` and whether delegation is active (`mersennet_orders_getAgents`) |
 | `get_liquidatable()` | Accounts below maintenance margin at the head (keeper feed; empty before the settlement switch) |
-| `place_order(...)` / `cancel_order(order_id)` | **Deprecated** — raise `NotImplementedError`; submit signed precompile transactions as shown above |
+| `place_order(...)` / `cancel_order(order_id)` | **Deprecated**: raise `NotImplementedError`; submit signed precompile transactions as shown above |
 
 There are no Python signing helpers yet: build the calldata, sign with `eth-account`, and submit via `provider.send_raw_transaction()`. The same applies to `setAgent` / `revokeAgent` (`setAgent(address agent, uint64 expiresAtBlock)`, selector `0xb845309c`; `revokeAgent(address agent)`, selector `0x7da6ac0d`) and the keeper call `liquidate(address account)` (selector `0x2f865568`).
 

@@ -56,18 +56,18 @@ Stop, stop-limit, trailing-stop and TWAP orders are armed in your browser and se
 
 Testnet participation is tracked on the [Points page](https://trade.mersennet.com/points):
 
-- **1 point per $1 traded** (bots are excluded): a 1 MRSN order at about $115 earns about 115 points, whether it crossed the book or rested and got filled — both sides of a fill earn.
+- **1 point per \$1 traded** (bots are excluded): a 1 MRSN order at about \$115 earns about 115 points, whether it crossed the book or rested and got filled: both sides of a fill earn.
 - The [leaderboard](https://trade.mersennet.com/leaderboard) ranks traders by points and shows the **weekly sprint**: the top 3 traders by volume (both sides of each fill) each week earn 3,000 / 2,000 / 1,000 bonus points.
-- Other programs: 500 points a day for running a verified node, referrals (10% of a referee's trading points), and 0.1 LP point per MRSN per day in the [maker vault](/ecosystem/maker-vault/). All rates, tiers and the bug bounty: [Points — Season 1](/getting-started/points/).
+- Other programs: 500 points a day for running a verified node, referrals (10% of a referee's trading points), and 0.1 LP point per MRSN per day in the [maker vault](/ecosystem/maker-vault/). All rates, tiers and the bug bounty: [Points: Season 1](/getting-started/points/).
 
 :::note[Units on testnet]
-Prices are quoted in USD; balances, PnL and equity are shown in MRSN. In the margin engine one MRSN of collateral counts as one dollar of margin — there is no MRSN/USD conversion on the testnet yet — so leverage and PnL read as if MRSN were the quote currency. MockUSDC (the test USDC) is also accepted as collateral at 90% weight.
+Prices are quoted in USD; balances, PnL and equity are shown in MRSN. In the margin engine one MRSN of collateral counts as one dollar of margin (there is no MRSN/USD conversion on the testnet yet), so leverage and PnL read as if MRSN were the quote currency. MockUSDC (the test USDC) is also accepted as collateral at 90% weight.
 :::
 
 :::caution[Protocol upgrade on Sun 20 Sep]
 Protocol upgrades land at announced block heights (about 2.1 s per block; the live estimate and the record of past upgrades are on the explorer's [upgrades page](https://explorer.mersennet.com/upgrades) and the [staking page](https://trade.mersennet.com/staking)):
 
-- **Block 1,569,600 — done, Sat 19 Sep 19:23 UTC**: agent delegation (one-click trading), $0.01 ticks on MRSN, SOL and ARB, validator benching and escalating jail.
+- **Block 1,569,600 (done, Sat 19 Sep 19:23 UTC)**: agent delegation (one-click trading), $0.01 ticks on MRSN, SOL and ARB, validator benching and escalating jail.
 - **Block 1,605,600 (Sun 20 Sep, about 16:30 UTC)**: settlement. One collateral unit becomes one MRSN, realized PnL settles into collateral at every fill, initial margin is 10% (10× maximum leverage) and maintenance margin 5% with keeper liquidations. Before this height the chain enforces no margin. Maker vault deposits open at the same height.
 
 Your collateral and open positions carry over; the terminal converts units for the current era. Full details: [Protocol upgrades](/getting-started/network-info/#protocol-upgrades).

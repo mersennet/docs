@@ -7,7 +7,7 @@ description: "How transparent balances become shielded notes at the privacy hard
 Migration happens at the privacy hard fork, which has not yet activated on the public testnet. The SDK helpers below let wallets prepare for it today; shielded mutation methods currently return error `-32605`.
 :::
 
-At the privacy hard fork, the chain **automatically** snapshots every transparent EOA balance at the activation height and mints one shielded note per account for its owner. You do not submit a transaction to migrate — the migration is engine-driven and deterministic. The SDK migration helpers exist so wallets can *preview* the note the fork will mint (`planMigration`) and *confirm* afterwards that the minted note landed on chain (`confirmMigration`).
+At the privacy hard fork, the chain **automatically** snapshots every transparent EOA balance at the activation height and mints one shielded note per account for its owner. You do not submit a transaction to migrate: the migration is engine-driven and deterministic. The SDK migration helpers exist so wallets can *preview* the note the fork will mint (`planMigration`) and *confirm* afterwards that the minted note landed on chain (`confirmMigration`).
 
 Voluntary shielding of *new* funds after the fork is a separate operation, done with `mersennet_submitShield`.
 
@@ -39,7 +39,7 @@ The TypeScript SDK exposes the migration surface as typed functions:
 | `defaultNoteCommitment` | Deterministic placeholder hasher for tests. Production wallets must inject the chain's Poseidon note-commitment hasher. |
 
 :::caution[Derivation is still a placeholder]
-The SDK's `planMigration` / `confirmMigration` derive the note randomness with a `sha256` placeholder; the chain's migration tool derives it as `keccak256("MersennetChain-MigrationRho" ‖ EOA ‖ height)` reduced into the field, with a Poseidon commitment. Until the SDK mirrors that (it will before the fork), the planned note cannot predict or confirm the chain-minted one — treat these helpers as the API shape, not the final math.
+The SDK's `planMigration` / `confirmMigration` derive the note randomness with a `sha256` placeholder; the chain's migration tool derives it as `keccak256("MersennetChain-MigrationRho" ‖ EOA ‖ height)` reduced into the field, with a Poseidon commitment. Until the SDK mirrors that (it will before the fork), the planned note cannot predict or confirm the chain-minted one; treat these helpers as the API shape, not the final math.
 :::
 
 ```ts

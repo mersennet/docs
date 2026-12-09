@@ -13,7 +13,7 @@ Validators perform three critical functions:
 
 2. **Consensus Participation**: All validators participate in BFT (Byzantine Fault Tolerant) consensus. Each validator re-executes every proposed block and gossips a signed finality vote for its hash; a block is finalized when votes covering more than 2/3 of total stake have been observed.
 
-3. **Network Security**: By staking MRSN tokens, validators have economic skin in the game. Equivocation (signing two blocks at one height) is slashed; downtime is not — a validator that misses its leader slots is benched and then jailed, which keeps the leader rotation live without costing anyone stake.
+3. **Network Security**: By staking MRSN tokens, validators have economic skin in the game. Equivocation (signing two blocks at one height) is slashed; downtime is not: a validator that misses its leader slots is benched and then jailed, which keeps the leader rotation live without costing anyone stake.
 
 ## Proof-of-Stake (leader-gated BFT)
 
@@ -57,7 +57,7 @@ validator_reward = (block_reward × validator_stake) / total_stake
 - **Halving**: Every 33,550,336 blocks (~2.1 years at ~2 s blocks), the reward halves
 - **Distribution**: The validator's share is credited directly each block to the **operator wallet** (from block 1,440,000; the node identity before that), with no claiming required; delegator rewards accrue in the staking precompile and are collected via `claimRewards`
 
-The more stake you have (your own + delegations), the larger your share of each block's reward — and the higher your ranking in the active set (top 12 at each epoch of 1,800 blocks, ~1 h; top 50 from block 2,127,600, Sat 3 Oct).
+The more stake you have (your own + delegations), the larger your share of each block's reward, and the higher your ranking in the active set (top 12 at each epoch of 1,800 blocks, ~1 h; top 50 from block 2,127,600, Sat 3 Oct).
 
 ## Slashing, benching and jailing
 
@@ -69,7 +69,7 @@ Only **equivocation** costs stake. Downtime is never slashed; it is handled by b
 | **3 missed leader slots in an epoch** (since block 1,569,600) | none | **Benched**: out of the leader rotation for the rest of the epoch; still voting, stake untouched |
 | **Downtime (>20% of leader slots missed in an epoch, or benched)** | none | **Jailed** for the next epoch, then back automatically. From block 1,569,600 consecutive jails escalate: 1, 2, 4, 8, 16, 24 epochs; one clean epoch resets the count |
 
-A tombstoned validator cannot rejoin the network. Downtime costs the epochs out of the set and the rewards not earned — see [Become a Validator](/validators/become-a-validator/#parameters-testnet).
+A tombstoned validator cannot rejoin the network. Downtime costs the epochs out of the set and the rewards not earned; see [Become a Validator](/validators/become-a-validator/#parameters-testnet).
 
 :::caution
 Never run the same validator key on multiple nodes. Double-signing occurs when two nodes with the same key sign different blocks at the same height: this will get you tombstoned.
@@ -83,7 +83,7 @@ Before running a validator, ensure you meet:
 |----------|-------------|
 | **Hardware** | Minimum 2 cores / 4 GB RAM / 40 GB SSD; recommended 4 cores / 8 GB / 100 GB SSD; 10 Mbps+ with UDP and TCP 30303 open |
 | **Software** | 64-bit Linux, glibc 2.34+ (Ubuntu 22.04+ / Debian 12+) for the [release bundle](https://mersennet.com/downloads/); Rust 1.88+ only if building from source (once the repository is published) |
-| **Stake** | 1,000 MRSN self-stake to register (open set since block 1,348,200); the top 12 by self + delegated stake are active (50 from block 2,127,600), recomputed every hour — see [Become a Validator](/validators/become-a-validator/) |
+| **Stake** | 1,000 MRSN self-stake to register (open set since block 1,348,200); the top 12 by self + delegated stake are active (50 from block 2,127,600), recomputed every hour; see [Become a Validator](/validators/become-a-validator/) |
 | **Operational** | 24/7 uptime, monitoring, key management, backup procedures |
 
 See [Run a Node](/validators/run-a-node/) for the install and [Become a Validator](/validators/become-a-validator/) for registration.

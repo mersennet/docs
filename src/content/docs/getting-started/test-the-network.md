@@ -1,9 +1,9 @@
 ---
 title: "Test the Network"
-description: "The one-page guide to the Mersennet public testnet: get MRSN, trade on the native order book, run a node, become a validator, delegate, build, and earn points — every part is open to test."
+description: "The one-page guide to the Mersennet public testnet: get MRSN, trade on the native order book, run a node, become a validator, delegate, build, and earn points: every part is open to test."
 ---
 
-Everything on the Mersennet testnet is open to anyone: trading, staking, the validator set, node running, points. This page is the map. Each step takes minutes, links go to the detailed guide, and nothing here has monetary value — it is a test network that may be reset.
+Everything on the Mersennet testnet is open to anyone: trading, staking, the validator set, node running, points. This page is the map. Each step takes minutes, links go to the detailed guide, and nothing here has monetary value: it is a test network that may be reset.
 
 | I want to… | Time | Needs | Go |
 |---|---|---|---|
@@ -13,19 +13,19 @@ Everything on the Mersennet testnet is open to anyone: trading, staking, the val
 | Produce blocks as a validator | 5 min after step 3 | 1,000 MRSN | [4. Become a validator](#4-become-a-validator) |
 | Earn a share of block rewards without a server | 2 min | MRSN | [5. Delegate](#5-delegate) |
 | Deploy a contract | 10 min | Hardhat or Foundry | [6. Build](#6-build) |
-| See what my participation earned | — | — | [7. Points](#7-points) |
+| See what my participation earned | - | - | [7. Points](#7-points) |
 
 ## 1. Get testnet MRSN
 
-Add the network to your wallet ([Wallet Setup](/getting-started/wallet-setup/) — chain ID `131071`, RPC `https://rpc.mersennet.com`) and claim **1,000 MRSN per hour** (+1 for gas, so one claim covers a validator bond) at [faucet.mersennet.com](https://faucet.mersennet.com). Mock stablecoins for contract testing are on the same page. Details: [Get Testnet MRSN](/getting-started/faucet/).
+Add the network to your wallet ([Wallet Setup](/getting-started/wallet-setup/): chain ID `131071`, RPC `https://rpc.mersennet.com`) and claim **1,000 MRSN per hour** (+1 for gas, so one claim covers a validator bond) at [faucet.mersennet.com](https://faucet.mersennet.com). Mock stablecoins for contract testing are on the same page. Details: [Get Testnet MRSN](/getting-started/faucet/).
 
 ## 2. Trade
 
-[trade.mersennet.com](https://trade.mersennet.com) is a perpetuals terminal on the **native order book** (precompile `0x…0100`): deposit MRSN as collateral (test USDC stopped counting as margin at block 2,670,700 on 16 Oct 2026), place limit or market orders, long or short with leverage. Matching and settlement are atomic on-chain — no sequencer, no off-chain matcher. Market makers quote live prices, so books are usually two-sided. Guide: [Mersennet Trade](/ecosystem/trade/).
+[trade.mersennet.com](https://trade.mersennet.com) is a perpetuals terminal on the **native order book** (precompile `0x…0100`): deposit MRSN as collateral (test USDC stopped counting as margin at block 2,670,700 on 16 Oct 2026), place limit or market orders, long or short with leverage. Matching and settlement are atomic on-chain: no sequencer, no off-chain matcher. Market makers quote live prices, so books are usually two-sided. Guide: [Mersennet Trade](/ecosystem/trade/).
 
 ## 3. Run a node
 
-One command on any Ubuntu 22.04+ / Debian 12+ server (4 vCPU, 8 GB RAM and a 100 GB SSD recommended — [hardware](/validators/run-a-node/#step-1--get-a-server)):
+One command on any Ubuntu 22.04+ / Debian 12+ server (4 vCPU, 8 GB RAM and a 100 GB SSD recommended: [hardware](/validators/run-a-node/#step-1--get-a-server)):
 
 ```bash
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --operator 0xYOUR_WALLET
@@ -56,14 +56,14 @@ Mersennet is EVM-equivalent: Hardhat, Foundry, ethers and viem work unchanged. D
 
 Season 1 points on [trade.mersennet.com/points](https://trade.mersennet.com/points) track participation:
 
-- **Trading**: 1 point per $1 traded — the taker and the resting maker of every fill each earn its notional (bots excluded).
+- **Trading**: 1 point per $1 traded: the taker and the resting maker of every fill each earn its notional (bots excluded).
 - **Node running**: 500 points a day per operator wallet while its verified node is online (one node counts per operator).
 - **Liquidity**: 0.1 LP point per MRSN per day deposited in the [maker vault](https://trade.mersennet.com/vault); see [Maker Vault](/ecosystem/maker-vault/).
 - **Referrals**: the referrer earns 10% of each referee's trading points; nothing is deducted from the referee.
 - **Weekly sprint**: the top 3 traders by volume (both sides of each fill) each week earn 3,000 / 2,000 / 1,000 bonus points.
 
-The [leaderboard](https://trade.mersennet.com/leaderboard) ranks traders and shows the sprint standings. Rates, tiers, fair-play rules and the bug bounty: [Points — Season 1](/getting-started/points/).
+The [leaderboard](https://trade.mersennet.com/leaderboard) ranks traders and shows the sprint standings. Rates, tiers, fair-play rules and the bug bounty: [Points: Season 1](/getting-started/points/).
 
 ## Is it up?
 
-[status.mersennet.com](https://status.mersennet.com/status/mersennet) shows live uptime of the RPC (several origins with automatic failover), explorer, faucet, terminal and the snapshot server, and any incident in progress. Something wrong or confusing? Ask in the official Telegram chat [t.me/Mersennet](https://t.me/Mersennet), or use the terminal's [feedback form](https://trade.mersennet.com/feedback) — both go straight to the team.
+[status.mersennet.com](https://status.mersennet.com/status/mersennet) shows live uptime of the RPC (several origins with automatic failover), explorer, faucet, terminal and the snapshot server, and any incident in progress. Something wrong or confusing? Ask in the official Telegram chat [t.me/Mersennet](https://t.me/Mersennet), or use the terminal's [feedback form](https://trade.mersennet.com/feedback): both go straight to the team.

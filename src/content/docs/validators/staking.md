@@ -15,7 +15,7 @@ In Mersennet's Proof-of-Stake model (leader-gated BFT):
 
 ## Delegated Staking (Live)
 
-Delegation — staking MRSN with an existing validator without running a node — is **live on the testnet** via the `MersennetStaking` precompile at `0x0000000000000000000000000000000000000400`:
+Delegation (staking MRSN with an existing validator without running a node) is **live on the testnet** via the `MersennetStaking` precompile at `0x0000000000000000000000000000000000000400`:
 
 | Function | Effect |
 |----------|--------|
@@ -67,7 +67,7 @@ When you **unbond** (withdraw) staked MRSN:
 
 | Network | Unbonding Period |
 |---------|------------------|
-| **Testnet** | **7,200 blocks (~4 hours)** — the same for delegations and for a validator's self-stake after `unregisterValidator` |
+| **Testnet** | **7,200 blocks (~4 hours)**, the same for delegations and for a validator's self-stake after `unregisterValidator` |
 | **Mainnet** | To be published with the mainnet parameters (expected weeks, not hours) |
 
 :::note
@@ -96,10 +96,10 @@ Double-signing is permanent. A tombstoned validator cannot rejoin. Never duplica
 | Aspect | Detail |
 |--------|--------|
 | **What** | Missing more than **20%** of your leader slots in an epoch (judged only if you had at least 5 slots, or were benched) |
-| **Penalty** | **None on stake.** The validator is **jailed** for the following epoch and returns automatically; consecutive jails last 1, 2, 4, 8, 16 then 24 epochs (since block 1,569,600). Before that, three missed leader slots in an epoch **bench** it — out of the leader rotation until the boundary, still voting |
+| **Penalty** | **None on stake.** The validator is **jailed** for the following epoch and returns automatically; consecutive jails last 1, 2, 4, 8, 16 then 24 epochs (since block 1,569,600). Before that, three missed leader slots in an epoch **bench** it: out of the leader rotation until the boundary, still voting |
 | **Cause** | Node offline, network issues, slow hardware |
 
-Downtime is not slashed on the testnet — the cost is an epoch (~1 h, escalating for repeat offences) out of the set plus the rewards you did not earn. Keep the node online and upgraded; `mersennet-check` and the staking page show your proposed/missed slots for the current epoch.
+Downtime is not slashed on the testnet: the cost is an epoch (~1 h, escalating for repeat offences) out of the set plus the rewards you did not earn. Keep the node online and upgraded; `mersennet-check` and the staking page show your proposed/missed slots for the current epoch.
 
 ## Summary
 

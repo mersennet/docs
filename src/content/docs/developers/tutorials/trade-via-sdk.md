@@ -15,7 +15,7 @@ This tutorial does from code what [Your First Trade](/getting-started/first-trad
 Every write is a **wallet-signed transaction** to the precompile, submitted with `eth_sendRawTransaction`; the node returns a transaction hash and the order takes effect when the transaction mines (one or two blocks). There is no unsigned path on public endpoints. Fund the key you use from the [faucet](/getting-started/faucet/) first (1,001 MRSN per claim per hour).
 
 :::note[Collateral units change at block 1,605,600]
-`depositCollateral` and `withdrawCollateral` take **collateral units**. Before the settlement switch one unit is one wei (10¹⁸ units per MRSN); from block 1,605,600 one unit is one MRSN. Every SDK has a helper that reads `weiPerCollateralUnit` from `getProtocol` and converts for the current era — `toCollateralUnits("100")` in TypeScript, `to_collateral_units("100")` in Python, `ToCollateralUnits("100")` in Go. Use it instead of `1e18` literals, and your code keeps working through the switch.
+`depositCollateral` and `withdrawCollateral` take **collateral units**. Before the settlement switch one unit is one wei (10¹⁸ units per MRSN); from block 1,605,600 one unit is one MRSN. Every SDK has a helper that reads `weiPerCollateralUnit` from `getProtocol` and converts for the current era: `toCollateralUnits("100")` in TypeScript, `to_collateral_units("100")` in Python, `ToCollateralUnits("100")` in Go. Use it instead of `1e18` literals, and your code keeps working through the switch.
 :::
 
 :::note[Prices are scaled]
@@ -24,7 +24,7 @@ On-chain prices are `human price × priceScale`. MRSN, SOL and ARB carry `priceS
 
 ## TypeScript
 
-Install the TypeScript SDK with `npm install @mersennet/sdk` (see [JavaScript SDK → Installation](/developers/sdks/javascript/#installation)). Signing is delegated to you through a `TxSigner` callback — here an ethers `Wallet`.
+Install the TypeScript SDK with `npm install @mersennet/sdk` (see [JavaScript SDK → Installation](/developers/sdks/javascript/#installation)). Signing is delegated to you through a `TxSigner` callback (here an ethers `Wallet`).
 
 ```typescript title="trade.ts"
 import { Wallet } from 'ethers';
@@ -55,7 +55,7 @@ const perMrsn = await orders.collateralUnitsPerMrsn(); // 10n ** 18n before the 
 const units0 = BigInt(await orders.getCollateral(wallet.address));
 console.log('collateral (MRSN):', Number(units0) / Number(perMrsn));
 
-// 4. Deposit 100 MRSN — the helper converts to the current era's units
+// 4. Deposit 100 MRSN: the helper converts to the current era's units
 const deposit = await orders.depositCollateral(
   wallet.address,
   (await orders.toCollateralUnits('100')).toString(),
@@ -67,7 +67,7 @@ await mined(deposit.txHash);
 const mrsn = (await orders.getMarkets()).find((m) => m.symbol === 'MRSN')!;
 const price = MersennetOrders.toChainPrice('110', mrsn); // 110n at priceScale 1, 11000n at 100
 const ack = await orders.submitOrder(
-  wallet.address, // sender — must be the signer's address
+  wallet.address, // sender: must be the signer's address
   mrsn.id,        // market id (1 = MRSN)
   'buy',
   price.toString(),
@@ -87,7 +87,7 @@ console.log('position:', await orders.getPosition(wallet.address, mrsn.id)); // 
 
 ## Python
 
-The Python SDK reads everything but has no signing helpers yet: build the calldata, sign it with `eth-account` (`pip install eth-account` — it is not a dependency of the SDK), and submit it with `provider.send_raw_transaction()`.
+The Python SDK reads everything but has no signing helpers yet: build the calldata, sign it with `eth-account` (`pip install eth-account`; it is not a dependency of the SDK), and submit it with `provider.send_raw_transaction()`.
 
 ```python title="trade.py"
 import os
@@ -276,7 +276,7 @@ func main() {
 	fmt.Println("order tx:", send(calldata, 300_000))
 
 	// 6. Read back: position via getPosition(uint64) (selector 0x0f85fc5a); open orders via the
-	//    mersennet_orders_getOpenOrders RPC (no typed Go helper yet — see the curl below)
+	//    mersennet_orders_getOpenOrders RPC (no typed Go helper yet; see the curl below)
 	raw, _ = provider.Call(map[string]interface{}{
 		"from": from.Hex(), "to": precompile,
 		"data": "0x0f85fc5a" + hexutil.Encode(word(new(big.Int).SetUint64(mrsn.ID)))[2:],
@@ -316,6 +316,6 @@ Fills are on-chain `trade` events: the transaction is on the [explorer](https://
 
 ## Where to go next
 
-- [Mersennet Trade](/ecosystem/trade/): the terminal over the same precompile — order types, one-click trading with agent keys, points.
+- [Mersennet Trade](/ecosystem/trade/): the terminal over the same precompile (order types, one-click trading with agent keys, points).
 - [MersennetOrders architecture](/architecture/order-book/): how matching runs inside consensus.
 - [Agent keys and liquidations](/developers/sdks/javascript/#agent-keys-and-liquidations): delegate trading to a second key, run a keeper.

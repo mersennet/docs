@@ -5,7 +5,7 @@ description: "MersennetOrders, the native on-chain order book at precompile 0x01
 
 ![Abstract illustration of an order book: glowing bid and ask depth bars meeting at the spread](/img/orderbook.webp)
 
-MersennetOrders is Mersennet's **native on-chain central limit order book (CLOB)** -- a key differentiator that enables atomic DeFi strategies impossible on traditional chains. It is accessible to smart contracts via an EVM precompile at address `0x0000000000000000000000000000000000000100`.
+MersennetOrders is Mersennet's **native on-chain central limit order book (CLOB)**, a key differentiator that enables atomic DeFi strategies impossible on traditional chains. It is accessible to smart contracts via an EVM precompile at address `0x0000000000000000000000000000000000000100`.
 
 ## Overview
 
@@ -18,9 +18,9 @@ MersennetOrders is Mersennet's **native on-chain central limit order book (CLOB)
 
 Unlike CLOBs implemented purely in Solidity (gas-intensive, slow) or on separate chains (no atomic composability), MersennetOrders is:
 
-- **Native** -- Built into the chain execution layer
-- **Atomic** -- Same block, same state, same transaction as EVM calls
-- **Composable** -- Smart contracts can place orders, cancel, deposit collateral, and read positions in a single tx
+- **Native**: built into the chain execution layer
+- **Atomic**: same block, same state, same transaction as EVM calls
+- **Composable**: smart contracts can place orders, cancel, deposit collateral, and read positions in a single tx
 
 ## Architecture
 
@@ -45,9 +45,9 @@ Unlike CLOBs implemented purely in Solidity (gas-intensive, slow) or on separate
 
 Every order book mutation is a **mined transaction**. It arrives as a wallet-signed precompile call (`eth_sendRawTransaction`; the unsigned `mersennet_orders_*` mutation RPCs return `-32604` on public nodes), enters the mempool, gossips to the elected leader, and executes inside a block that every validator re-executes identically. That gives three guarantees:
 
-1. **One book, everywhere** — the order book state is part of consensus state, byte-identical on every node.
-2. **Fills are on-chain events** — every match emits a `trade` domain event in the block, which the explorer, the trade indexer, and the `MersennetOrdersTrades` WebSocket topic all consume.
-3. **Collateral is real** — `depositCollateral` escrows native MRSN 1:1 at the precompile address inside the same journaled transaction; the CLOB ledger can never desync from token balances.
+1. **One book, everywhere**: the order book state is part of consensus state, byte-identical on every node.
+2. **Fills are on-chain events**: every match emits a `trade` domain event in the block, which the explorer, the trade indexer, and the `MersennetOrdersTrades` WebSocket topic all consume.
+3. **Collateral is real**: `depositCollateral` escrows native MRSN 1:1 at the precompile address inside the same journaled transaction; the CLOB ledger can never desync from token balances.
 
 The practical consequence for integrators: a transaction hash back from `eth_sendRawTransaction` means *accepted into the mempool*, not *executed*. The order rests or fills when its transaction mines (typically the next block, ~2s). Poll `getOpenOrders` or subscribe to the WebSocket feed rather than assuming synchronous execution.
 
@@ -136,7 +136,7 @@ function cancelOrder(uint256 orderId) external returns (bool success);
 
 #### depositCollateral
 
-Deposit native MRSN as trading collateral. The precompile transfers `amount` from the caller's native MRSN balance to the CLOB escrow within the same call — do not send value with the call; the caller just needs a sufficient balance.
+Deposit native MRSN as trading collateral. The precompile transfers `amount` from the caller's native MRSN balance to the CLOB escrow within the same call; do not send value with the call; the caller just needs a sufficient balance.
 
 ```solidity
 function depositCollateral(uint256 amount) external returns (bool success);
@@ -207,7 +207,7 @@ function getBestBidAsk(uint64 marketId) external view returns (uint256 bestBid, 
 
 ### Price scale
 
-On-chain prices are `human price × priceScale`. Since block 1,569,600 MRSN, SOL and ARB carry `priceScale = 100` (a tick of $0.01); BTC and ETH stay at 1. Read the scale from `mersennet_orders_getMarkets` (or the `markets` array of `mersennet_orders_getProtocol`) and never assume integer prices — the SDKs expose `toChainPrice` / `toHumanPrice` for the conversion. Sizes are unchanged: integer lots.
+On-chain prices are `human price × priceScale`. Since block 1,569,600 MRSN, SOL and ARB carry `priceScale = 100` (a tick of $0.01); BTC and ETH stay at 1. Read the scale from `mersennet_orders_getMarkets` (or the `markets` array of `mersennet_orders_getProtocol`) and never assume integer prices: the SDKs expose `toChainPrice` / `toHumanPrice` for the conversion. Sizes are unchanged: integer lots.
 
 ## Function Selectors
 
@@ -226,10 +226,10 @@ On-chain prices are `human price × priceScale`. Since block 1,569,600 MRSN, SOL
 | `0x5c1548fb` | `getCollateral()` |
 | `0x042e02cf` | `isLiquidatable(address)` |
 | `0x8ee0a7fa` | `getBestBidAsk(uint64)` |
-| `0xb845309c` | `setAgent(address,uint64)` — since block 1,569,600 |
-| `0x7da6ac0d` | `revokeAgent(address)` — since block 1,569,600 |
-| `0xac3c0e30` | `agentOf(address)` — since block 1,569,600 |
-| `0x2f865568` | `liquidate(address)` — from block 1,605,600 |
+| `0xb845309c` | `setAgent(address,uint64)` (since block 1,569,600) |
+| `0x7da6ac0d` | `revokeAgent(address)` (since block 1,569,600) |
+| `0xac3c0e30` | `agentOf(address)` (since block 1,569,600) |
+| `0x2f865568` | `liquidate(address)` (from block 1,605,600) |
 
 ## Example: Vault Strategy
 
@@ -254,14 +254,14 @@ contract VaultStrategy {
 
     function deposit() external payable {
         // Collateral units: wei before block 1,605,600, whole MRSN from it. The precompile debits the
-        // caller's native balance — and from 1,605,600 the caller is this contract (frame-caller
+        // caller's native balance, and from 1,605,600 the caller is this contract (frame-caller
         // authorisation), so the contract holds its own order-book account.
         MERSENNET_ORDERS.depositCollateral(msg.value / 1e18);
     }
 }
 ```
 
-All of this happens in **one transaction** -- no cross-chain bridges, no multi-step user flows, no race conditions.
+All of this happens in **one transaction**: no cross-chain bridges, no multi-step user flows, no race conditions.
 
 ## Example: Atomic Arbitrage
 
@@ -303,6 +303,6 @@ Price-time priority:
 | **Atomic composability** | Vault, order, fill in one transaction |
 | **Native matching** | O(log n) order book ops, no gas-heavy Solidity loops |
 | **Shared state** | EVM and CLOB see the same balances and positions |
-| **Full trading lifecycle** | Orders (incl. post-only/GTD), permissionless market listing, multi-collateral margin — all via standard Solidity calls |
+| **Full trading lifecycle** | Orders (incl. post-only/GTD), permissionless market listing, multi-collateral margin, all via standard Solidity calls |
 
-Few chains offer atomic EVM + order-book interaction in a single transaction. Mersennet enables institutional-grade DeFi strategies -- vaults, arbitrage, market making -- that are infeasible elsewhere.
+Few chains offer atomic EVM + order-book interaction in a single transaction. Mersennet enables institutional-grade DeFi strategies (vaults, arbitrage, market making) that are infeasible elsewhere.

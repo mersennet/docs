@@ -25,7 +25,7 @@ JSON-RPC 2.0 envelope:
 
 | Code | Meaning | Typical cause & fix |
 |------|---------|---------------------|
-| `-32005` | Transaction rejected | The mempool refused the transaction. The `data` field carries the rejection reason: nonce too low, insufficient balance, fee below floor, wrong chain ID (testnet `131071`, mainnet `8191`), invalid signature, or a full queue. Also returned (with HTTP 429) when the per-IP rate limit of 100 requests/second is exceeded — back off and retry. |
+| `-32005` | Transaction rejected | The mempool refused the transaction. The `data` field carries the rejection reason: nonce too low, insufficient balance, fee below floor, wrong chain ID (testnet `131071`, mainnet `8191`), invalid signature, or a full queue. Also returned (with HTTP 429) when the per-IP rate limit of 100 requests/second is exceeded: back off and retry. |
 
 ## Order book (`mersennet_orders_*`)
 
@@ -33,7 +33,7 @@ JSON-RPC 2.0 envelope:
 |------|-------|-----|
 | `-32604` | Unsigned mutation disabled | Unsigned `mersennet_orders_*` mutations are disabled on this node; submit a signed transaction to the precompile at `0x…0100`. |
 
-CLOB and staking business errors (unknown market, bad tick/lot size, insufficient collateral, withdrawal exceeds equity, not the order's owner, …) are **reverts with a reason** from block 1,969,200 (Tue 29 Sep 2026, afternoon–evening UTC — live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades)): the transaction fails with `Error(string)` output carrying the precompile's message, and only the call's base gas (20,000) plus the intrinsic cost is charged — the rest is refunded, like a Solidity `require`. `eth_call` and `eth_estimateGas` report the same refusal as a code `3` error (`execution reverted: unknown market`, revert bytes in `data`), so a client can simulate an order and show the reason before sending it (the trade terminal does). Older node releases returned the revert bytes as the `result` of `eth_call` and a gas figure from `eth_estimateGas`; `mersennet_call` keeps that older answer. Before that block a refused call is a precompile *halt*: empty output and the whole gas limit consumed.
+CLOB and staking business errors (unknown market, bad tick/lot size, insufficient collateral, withdrawal exceeds equity, not the order's owner, …) are **reverts with a reason** from block 1,969,200 (Tue 29 Sep 2026, afternoon to evening UTC; live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades)): the transaction fails with `Error(string)` output carrying the precompile's message, and only the call's base gas (20,000) plus the intrinsic cost is charged; the rest is refunded, like a Solidity `require`. `eth_call` and `eth_estimateGas` report the same refusal as a code `3` error (`execution reverted: unknown market`, revert bytes in `data`), so a client can simulate an order and show the reason before sending it (the trade terminal does). Older node releases returned the revert bytes as the `result` of `eth_call` and a gas figure from `eth_estimateGas`; `mersennet_call` keeps that older answer. Before that block a refused call is a precompile *halt*: empty output and the whole gas limit consumed.
 
 Reason strings (verbatim): `unknown market`, `market is halted`, `size must be > 0`, `fok not fillable`, `insufficient collateral for initial margin`, `insufficient equity`, `withdrawal would bring equity below maintenance margin`, `caller does not own this order`, `post-only order would cross the book`, `post-only/expiry flags require GTC time-in-force`, `market symbol already exists`, `invalid market parameters`, `token is not a registered collateral asset`, `account is not liquidatable`, plus the agent-delegation and calldata messages (`invalid agent address`, `missing marketId`, `invalid TimeInForce value`, …).
 
@@ -47,5 +47,5 @@ Reason strings (verbatim): `unknown market`, `market is halted`, `size must be >
 :::tip[Debugging checklist]
 1. Wrong network? `eth_chainId` should return `0x1ffff` (testnet) or `0x1fff` (mainnet).
 2. Stale nonce? `eth_getTransactionCount(addr, "pending")`.
-3. Shielded call failing? Confirm privacy activation by checking whether shielded mutations return `-32605` ("shielded methods are disabled until the privacy hard fork activates") — that indicates the fork has not activated.
+3. Shielded call failing? Confirm privacy activation by checking whether shielded mutations return `-32605` ("shielded methods are disabled until the privacy hard fork activates"); that indicates the fork has not activated.
 :::
