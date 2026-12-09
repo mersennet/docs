@@ -85,18 +85,18 @@ mersennet-check
 ```
 
 ```text
-Mersennet node check — 2026-09-20 08:40 UTC
+Mersennet node check, 2026-09-20 08:40 UTC
 
 Service      running since 2026-09-20 07:58:11
-Block height 1592301 / 1592301 network — in sync
-Peers        7 (P2P connections: validators, public RPC nodes and other full nodes — not the validator count)
+Block height 1592301 / 1592301 network: in sync
+Peers        7 (P2P connections: validators, public RPC nodes and other full nodes, not the validator count)
 Chain ID     131071 (Mersennet testnet)
-Visibility   visible — the network hears this node as 203.0.113.10 · id 3f9a2c (explorer → Network → Network nodes)
-Reachable    yes — tcp/30303 answers from the internet (verification and registration work)
-Operator     0xYourWallet — verified node runner, earning 500 points/day at https://trade.mersennet.com/points
-Validator    0x3f9a…c2e1 — not registered; bond 1,000 MRSN at https://trade.mersennet.com/staking to start producing blocks
-Binary       dbe97a61d989 — up to date (release f67d812)
-Data dir     /mnt/blockstorage/mersennet — 16G used, 264G free on /mnt/blockstorage
+Visibility   visible: the network hears this node as 203.0.113.10 · id 3f9a2c (explorer → Network → Network nodes)
+Reachable    yes: tcp/30303 answers from the internet (verification and registration work)
+Operator     0xYourWallet: verified node runner, earning 500 points/day at https://trade.mersennet.com/points
+Validator    0x3f9a…c2e1: not registered; bond 1,000 MRSN at https://trade.mersennet.com/staking to start producing blocks
+Binary       dbe97a61d989: up to date (release f67d812)
+Data dir     /mnt/blockstorage/mersennet: 16G used, 264G free on /mnt/blockstorage
 Node key     /mnt/blockstorage/mersennet/keys/node_key.json (back this up to keep your peer identity)
 ```
 
