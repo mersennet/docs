@@ -78,7 +78,7 @@ The terminal is also where testnet participation is tracked and where the valida
 
 ## Telegram alerts for traders
 
-From the account panel on the trade page you can link a Telegram account (one signed message, no transaction). Once the settlement upgrade is live the bot warns you when a position's equity gets within 1.6× of its maintenance margin and again when the account becomes liquidatable; `/status` answers with your collateral and open positions at any time. Validator operators link the same bot from the [staking page](https://trade.mersennet.com/staking); see [Monitoring & Alerts](/validators/monitoring/#telegram-alerts-built-in).
+On the trade page, open **Account details** under the order form to link a Telegram account (one signed message, no transaction). Once the settlement upgrade is live the bot warns you when a position's equity gets within 1.6× of its maintenance margin and again when the account becomes liquidatable; `/status` answers with your collateral and open positions at any time. Validator operators link the same bot from the [staking page](https://trade.mersennet.com/staking); see [Monitoring & Alerts](/validators/monitoring/#telegram-alerts-built-in).
 
 ## REST and WebSocket API
 
