@@ -6140,7 +6140,7 @@ The terminal is also where testnet participation is tracked and where the valida
 
 ## Telegram alerts for traders
 
-From the account panel on the trade page you can link a Telegram account (one signed message, no transaction). Once the settlement upgrade is live the bot warns you when a position's equity gets within 1.6× of its maintenance margin and again when the account becomes liquidatable; `/status` answers with your collateral and open positions at any time. Validator operators link the same bot from the [staking page](https://trade.mersennet.com/staking); see [Monitoring & Alerts](/validators/monitoring/#telegram-alerts-built-in).
+On the trade page, open **Account details** under the order form to link a Telegram account (one signed message, no transaction). Once the settlement upgrade is live the bot warns you when a position's equity gets within 1.6× of its maintenance margin and again when the account becomes liquidatable; `/status` answers with your collateral and open positions at any time. Validator operators link the same bot from the [staking page](https://trade.mersennet.com/staking); see [Monitoring & Alerts](/validators/monitoring/#telegram-alerts-built-in).
 
 ## REST and WebSocket API
 
@@ -6236,14 +6236,14 @@ Orders, cancels, deposits and withdrawals are wallet-signed transactions to the 
 ## Step 1: Connect a wallet
 
 1. Open [https://trade.mersennet.com](https://trade.mersennet.com).
-2. Press **Connect** and pick MetaMask, Rabby or WalletConnect.
+2. Press **Connect wallet** and pick your wallet from the list: the wallets found in your browser (MetaMask, Rabby and others), or WalletConnect for a wallet on your phone.
 3. Approve the network prompt: the terminal adds Mersennet Testnet (chain ID `131071`, RPC `https://rpc.mersennet.com`) to your wallet and switches to it. If your wallet does not prompt, add the network by hand with the values in [Wallet Setup](/getting-started/wallet-setup/).
 
 ## Step 2: Claim testnet MRSN
 
-1. Open [https://faucet.mersennet.com](https://faucet.mersennet.com) and paste your address, or press **Connect** to fill it in.
+1. In the terminal's **Getting started** list press **Claim**: the faucet opens in a new tab with your address filled in. (Or open [https://faucet.mersennet.com](https://faucet.mersennet.com) yourself and paste your address.)
 2. Press **Claim 1,000 MRSN**. The faucet sends **1,001 MRSN** (1,000 plus 1 for gas), once per address per hour and up to three times a day. The same page hands out 10,000 each of MockUSDC, MockUSDT and MockDAI; you do not need them for this guide.
-3. Back in the terminal, your wallet balance updates within a few seconds.
+3. Back in the terminal, your wallet balance updates within a few seconds and the list ticks the step by itself.
 
 Details and the HTTP API: [Get Testnet MRSN](/getting-started/faucet/).
 
@@ -6251,17 +6251,17 @@ Details and the HTTP API: [Get Testnet MRSN](/getting-started/faucet/).
 
 Trading uses collateral escrowed by the precompile, not your wallet balance directly.
 
-1. In the **Account** panel choose **Deposit**.
+1. Press **Deposit** (in the top bar, or under the order form).
 2. Enter an amount, for example **500 MRSN**, and confirm the transaction in your wallet. Keep some MRSN in the wallet for gas.
-3. When the transaction mines (one or two blocks, a few seconds) the Account panel shows the collateral and your available margin.
+3. When the transaction mines (one or two blocks, a few seconds) the account lines under the order form show your equity and available margin.
 
-Withdrawing is the same panel in reverse; the chain checks your margin before releasing collateral.
+**Withdraw** sits next to Deposit; the chain checks your margin before releasing collateral.
 
 ## Step 4: Place a market order
 
-1. Select the **MRSN/USD** market.
-2. In the order form choose **Market** and **Buy**, enter a size of **1** MRSN, and press **Buy**. Confirm the transaction in your wallet.
-3. The order mines in the next block and fills against the best resting asks. The fill appears in **Positions** (size, entry price, unrealized PnL) and in **Trades**; the transaction is on the explorer under your address (`https://explorer.mersennet.com/address/0x…`).
+1. Open the market selector at the top left (the terminal starts on **BTC/USD**) and pick **MRSN/USD**.
+2. In the order form choose **Long** and **Market**, enter a size of **1** MRSN, and press **Place Order**. Confirm the transaction in your wallet. On a phone, **Long** and **Short** are pinned under the chart and open the same form as a sheet.
+3. The form shows the order's progress: **Sent**, **In block** (with the seconds it took) and **Filled**, with a link to the transaction on the explorer. The order mines in the next block and fills against the best resting asks. The position appears in **Positions** (size, entry and mark price, unrealized PnL, margin) and the fill in **Trades**.
 
 Two order types cover most trading:
 
@@ -6274,27 +6274,22 @@ Stop, stop-limit, trailing-stop and TWAP orders are armed in your browser and se
 
 1. In **Positions**, press **Close** on the MRSN position. The terminal prepares a market order in the opposite direction for the full size.
 2. Or place a sell order yourself with **Reduce-only** ticked, so the order can only shrink the position and never flip it short.
-3. Confirm in your wallet. When it mines, the position disappears and its result is shown in your trade history.
+3. Confirm in your wallet. When it mines, the position disappears and the fill is in **History**. Your overall result is on the [Portfolio](https://trade.mersennet.com/portfolio) page.
 
 ## Step 6: Points
 
 Testnet participation is tracked on the [Points page](https://trade.mersennet.com/points):
 
 - **1 point per \$1 traded** (bots are excluded): a 1 MRSN order at about \$115 earns about 115 points, whether it crossed the book or rested and got filled: both sides of a fill earn.
-- The [leaderboard](https://trade.mersennet.com/leaderboard) ranks traders by points and shows the **weekly sprint**: the top 3 traders by volume (both sides of each fill) each week earn 3,000 / 2,000 / 1,000 bonus points.
+- The [leaderboard](https://trade.mersennet.com/leaderboard) ranks traders by result, has the points board, and shows the **weekly sprint**: the top 3 traders by volume (both sides of each fill) each week earn 3,000 / 2,000 / 1,000 bonus points.
 - Other programs: 500 points a day for running a verified node, referrals (10% of a referee's trading points), and 0.1 LP point per MRSN per day in the [maker vault](/ecosystem/maker-vault/). All rates, tiers and the bug bounty: [Points: Season 1](/getting-started/points/).
 
 :::note[Units on testnet]
 Prices are quoted in USD; balances, PnL and equity are shown in MRSN. In the margin engine one MRSN of collateral counts as one dollar of margin (there is no MRSN/USD conversion on the testnet yet), so leverage and PnL read as if MRSN were the quote currency. MockUSDC (the test USDC) is also accepted as collateral at 90% weight.
 :::
 
-:::caution[Protocol upgrade on Sun 20 Sep]
-Protocol upgrades land at announced block heights (about 2.1 s per block; the live estimate and the record of past upgrades are on the explorer's [upgrades page](https://explorer.mersennet.com/upgrades) and the [staking page](https://trade.mersennet.com/staking)):
-
-- **Block 1,569,600 (done, Sat 19 Sep 19:23 UTC)**: agent delegation (one-click trading), $0.01 ticks on MRSN, SOL and ARB, validator benching and escalating jail.
-- **Block 1,605,600 (Sun 20 Sep, about 16:30 UTC)**: settlement. One collateral unit becomes one MRSN, realized PnL settles into collateral at every fill, initial margin is 10% (10× maximum leverage) and maintenance margin 5% with keeper liquidations. Before this height the chain enforces no margin. Maker vault deposits open at the same height.
-
-Your collateral and open positions carry over; the terminal converts units for the current era. Full details: [Protocol upgrades](/getting-started/network-info/#protocol-upgrades).
+:::note[Protocol upgrades]
+Protocol upgrades land at announced block heights. The schedule and the record of past upgrades are on the explorer's [upgrades page](https://explorer.mersennet.com/upgrades) and the [staking page](https://trade.mersennet.com/staking); details in [Protocol upgrades](/getting-started/network-info/#protocol-upgrades).
 :::
 
 ## Next steps
