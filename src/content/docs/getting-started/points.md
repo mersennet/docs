@@ -11,12 +11,14 @@ Points have **no monetary value** and promise no token, allocation or airdrop; s
 
 | Source | Rate | Credited |
 |---|---|---|
-| **Trading** | 1 point per $1 of notional volume, to **both sides** of every fill, maker and taker | within a few minutes of the fill |
+| **Trading** | 1 point per $1 of notional volume, to **both sides** of every fill, maker and taker alike, on the first **$100,000 of volume per wallet per day** (UTC) | within a few minutes of the fill |
 | **Node runner** | 500 points a day per operator wallet with a **verified, online** node (one node counts per operator) | daily, while the node stays verified |
 | **Maker Vault** | 0.1 point per MRSN per day deposited (1,000 MRSN for a day = 100 points) | continuously, every few minutes |
 | **Referrals** | 10% of each referee's trading points, once the referee confirms your link with one signature | with the referee's trading points |
 | **Weekly sprint** | the week's top three traders by volume (maker + taker) receive 3,000 / 2,000 / 1,000 bonus points | shortly after Monday 00:00 UTC, for the week that just ended |
 | **Bug bounty** | 1,000 to 50,000 points for a valid security report, by severity (see [below](#bug-bounty)) | when the fix is confirmed |
+
+Trading points have a **daily cap**: a wallet's volume counts up to $100,000 per UTC day (so at most 100,000 trading points a day), and the count starts again at 00:00 UTC. Volume above the cap still counts for the weekly sprint, which ranks by the week's full volume. Maker and taker volume count the same.
 
 Your total is the sum of all sources. Node verification is automatic within about ten minutes of your node running with an operator address; see [Run a Node](/validators/run-a-node/). Referral codes are on the terminal's [Referrals page](https://trade.mersennet.com/referrals).
 
