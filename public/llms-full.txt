@@ -6134,7 +6134,7 @@ A step-by-step walkthrough is in [Your First Trade](/getting-started/first-trade
 
 The terminal is also where testnet participation is tracked and where the validator set is managed:
 
-- **Points** ([/points](https://trade.mersennet.com/points)): 1 point per $1 traded (both the taker and the maker of a fill earn its notional), on the first $100,000 of volume per wallet per UTC day; **0.1 point per MRSN per day** deposited in the maker vault; **500 points a day** for running a verified node (automatic once your node has an operator address; see [Run a Node](/validators/run-a-node/#get-recognised-verified-node-runner)); **referrals** pay the referrer 10% of each referee's trading points (the referee confirms the link with one signature; nothing is deducted from them); the **weekly sprint** awards the top three traders by volume (both sides of each fill) 3,000 / 2,000 / 1,000 bonus points every Monday 00:00 UTC ([leaderboard](https://trade.mersennet.com/leaderboard)).
+- **Points** ([/points](https://trade.mersennet.com/points)): 1 point per $1 traded (both the taker and the maker of a fill earn its notional), on the first 100,000 USD of volume per wallet per UTC day; **0.1 point per MRSN per day** deposited in the maker vault; **500 points a day** for running a verified node (automatic once your node has an operator address; see [Run a Node](/validators/run-a-node/#get-recognised-verified-node-runner)); **referrals** pay the referrer 10% of each referee's trading points (the referee confirms the link with one signature; nothing is deducted from them); the **weekly sprint** awards the top three traders by volume (both sides of each fill) 3,000 / 2,000 / 1,000 bonus points every Monday 00:00 UTC ([leaderboard](https://trade.mersennet.com/leaderboard)).
 - **Maker vault** ([/vault](https://trade.mersennet.com/vault)): pool MRSN behind the market maker that quotes every market. Deposits mint `mvMRSN` shares at the vault's net asset value (free MRSN + collateral on the precompile + unrealized PnL at mid), so maker PnL moves the share price; withdraw any time at NAV from the vault's free reserve (10% of NAV) and, beyond that, from collateral not backing open positions. The bot trades for the vault through **agent delegation**: it can place and cancel orders in the vault's name, never withdraw. Depositors earn **LP points: 0.1 per MRSN per day**. Deposits opened at block 1,605,600 (20 Sep 2026). Full description: [Maker Vault](/ecosystem/maker-vault/). Testnet MRSN has no monetary value.
 - **Staking** ([/staking](https://trade.mersennet.com/staking)): delegate MRSN to any validator, claim rewards, and, with a verified node, **register as a validator** in one click (1,000 MRSN self-stake; [Become a Validator](/validators/become-a-validator/)).
 
@@ -6775,14 +6775,14 @@ Points have **no monetary value** and promise no token, allocation or airdrop; s
 
 | Source | Rate | Credited |
 |---|---|---|
-| **Trading** | 1 point per $1 of notional volume, to **both sides** of every fill, maker and taker alike, on the first **$100,000 of volume per wallet per day** (UTC) | within a few minutes of the fill |
+| **Trading** | 1 point per $1 of notional volume, to **both sides** of every fill, maker and taker alike, on the first **100,000 USD of volume per wallet per day** (UTC) | within a few minutes of the fill |
 | **Node runner** | 500 points a day per operator wallet with a **verified, online** node (one node counts per operator) | daily, while the node stays verified |
 | **Maker Vault** | 0.1 point per MRSN per day deposited (1,000 MRSN for a day = 100 points) | continuously, every few minutes |
 | **Referrals** | 10% of each referee's trading points, once the referee confirms your link with one signature | with the referee's trading points |
 | **Weekly sprint** | the week's top three traders by volume (maker + taker) receive 3,000 / 2,000 / 1,000 bonus points | shortly after Monday 00:00 UTC, for the week that just ended |
 | **Bug bounty** | 1,000 to 50,000 points for a valid security report, by severity (see [below](#bug-bounty)) | when the fix is confirmed |
 
-Trading points have a **daily cap**: a wallet's volume counts up to $100,000 per UTC day (so at most 100,000 trading points a day), and the count starts again at 00:00 UTC. Volume above the cap still counts for the weekly sprint, which ranks by the week's full volume. Maker and taker volume count the same.
+Trading points have a **daily cap**: a wallet's volume counts up to 100,000 USD per UTC day (so at most 100,000 trading points a day), and the count starts again at 00:00 UTC. Volume above the cap still counts for the weekly sprint, which ranks by the week's full volume. Maker and taker volume count the same.
 
 Your total is the sum of all sources. Node verification is automatic within about ten minutes of your node running with an operator address; see [Run a Node](/validators/run-a-node/). Referral codes are on the terminal's [Referrals page](https://trade.mersennet.com/referrals).
 
@@ -6877,7 +6877,7 @@ Mersennet is EVM-equivalent: Hardhat, Foundry, ethers and viem work unchanged. D
 
 Season 1 points on [trade.mersennet.com/points](https://trade.mersennet.com/points) track participation:
 
-- **Trading**: 1 point per $1 traded: the taker and the resting maker of every fill each earn its notional (bots excluded), up to $100,000 of volume per wallet per UTC day.
+- **Trading**: 1 point per $1 traded: the taker and the resting maker of every fill each earn its notional (bots excluded), up to 100,000 USD of volume per wallet per UTC day.
 - **Node running**: 500 points a day per operator wallet while its verified node is online (one node counts per operator).
 - **Liquidity**: 0.1 LP point per MRSN per day deposited in the [maker vault](https://trade.mersennet.com/vault); see [Maker Vault](/ecosystem/maker-vault/).
 - **Referrals**: the referrer earns 10% of each referee's trading points; nothing is deducted from the referee.
@@ -7928,7 +7928,7 @@ Yes. The set is open since block 1,348,200: run a node with `--operator 0xYOUR_W
 
 ### What are points and how do node runners earn them?
 
-Points track testnet participation on [trade.mersennet.com/points](https://trade.mersennet.com/points): 1 point per $1 traded (up to $100,000 of volume per wallet per UTC day), **500 points a day** for running a verified node, 10% of a referee's trading points, the weekly sprint bonus and 0.1 point per MRSN-day in the Maker Vault. Verification of a node is automatic within about ten minutes of it being online with an operator address configured. Points have no monetary value and promise no token or airdrop; farming them forfeits them. Exact rates, tiers and the fair-play rules: [Points: Season 1](/getting-started/points/).
+Points track testnet participation on [trade.mersennet.com/points](https://trade.mersennet.com/points): 1 point per $1 traded (up to 100,000 USD of volume per wallet per UTC day), **500 points a day** for running a verified node, 10% of a referee's trading points, the weekly sprint bonus and 0.1 point per MRSN-day in the Maker Vault. Verification of a node is automatic within about ten minutes of it being online with an operator address configured. Points have no monetary value and promise no token or airdrop; farming them forfeits them. Exact rates, tiers and the fair-play rules: [Points: Season 1](/getting-started/points/).
 
 ### Does testnet MRSN have value? Will the testnet be reset?
 
