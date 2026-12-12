@@ -80,7 +80,7 @@ Yes. The set is open since block 1,348,200: run a node with `--operator 0xYOUR_W
 
 ### What are points and how do node runners earn them?
 
-Points track testnet participation on [trade.mersennet.com/points](https://trade.mersennet.com/points): 1 point per $1 traded (up to $100,000 of volume per wallet per UTC day), **500 points a day** for running a verified node, 10% of a referee's trading points, the weekly sprint bonus and 0.1 point per MRSN-day in the Maker Vault. Verification of a node is automatic within about ten minutes of it being online with an operator address configured. Points have no monetary value and promise no token or airdrop; farming them forfeits them. Exact rates, tiers and the fair-play rules: [Points: Season 1](/getting-started/points/).
+Points track testnet participation on [trade.mersennet.com/points](https://trade.mersennet.com/points): 1 point per $1 traded (up to 100,000 USD of volume per wallet per UTC day), **500 points a day** for running a verified node, 10% of a referee's trading points, the weekly sprint bonus and 0.1 point per MRSN-day in the Maker Vault. Verification of a node is automatic within about ten minutes of it being online with an operator address configured. Points have no monetary value and promise no token or airdrop; farming them forfeits them. Exact rates, tiers and the fair-play rules: [Points: Season 1](/getting-started/points/).
 
 ### Does testnet MRSN have value? Will the testnet be reset?
 

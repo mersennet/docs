@@ -56,7 +56,7 @@ Mersennet is EVM-equivalent: Hardhat, Foundry, ethers and viem work unchanged. D
 
 Season 1 points on [trade.mersennet.com/points](https://trade.mersennet.com/points) track participation:
 
-- **Trading**: 1 point per $1 traded: the taker and the resting maker of every fill each earn its notional (bots excluded), up to $100,000 of volume per wallet per UTC day.
+- **Trading**: 1 point per $1 traded: the taker and the resting maker of every fill each earn its notional (bots excluded), up to 100,000 USD of volume per wallet per UTC day.
 - **Node running**: 500 points a day per operator wallet while its verified node is online (one node counts per operator).
 - **Liquidity**: 0.1 LP point per MRSN per day deposited in the [maker vault](https://trade.mersennet.com/vault); see [Maker Vault](/ecosystem/maker-vault/).
 - **Referrals**: the referrer earns 10% of each referee's trading points; nothing is deducted from the referee.
