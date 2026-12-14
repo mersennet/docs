@@ -266,7 +266,7 @@ A call that would revert returns the same code `3` error as `eth_call` (no estim
 Returns block by block number.
 
 :::note
-Public nodes keep every block on disk and serve any height (from the release rolling out on **21 Sep**; until then only the most recent ~2,000 blocks answer and older heights return `null`). `eth_getBlockByHash`, `eth_getTransactionByHash` and `eth_getTransactionReceipt` are backed by a persisted hash index over the same history. Nodes bootstrapped from a state snapshot hold blocks from their snapshot height onwards.
+Public nodes keep every block on disk and serve any height (from the release rolling out on **21 Sep 2026**; until then only the most recent ~2,000 blocks answer and older heights return `null`). `eth_getBlockByHash`, `eth_getTransactionByHash` and `eth_getTransactionReceipt` are backed by a persisted hash index over the same history. Nodes bootstrapped from a state snapshot hold blocks from their snapshot height onwards.
 :::
 
 After privacy activation, this method remains public only for
@@ -406,7 +406,7 @@ Returns logs matching a filter.
 
 1. `filterObject`: `{ fromBlock?, toBlock?, address?, topics? }`
 
-`fromBlock..toBlock` may span at most **2,000 blocks** per call (about 70 minutes); page longer histories. A larger span is rejected with `-32602 block range too large` from the **21 Sep** release; until then the public nodes only hold the most recent ~2,000 blocks of logs, so wider spans simply return what is in that window.
+`fromBlock..toBlock` may span at most **2,000 blocks** per call (about 70 minutes); page longer histories. A larger span is rejected with `-32602 block range too large` from the **21 Sep 2026** release; until then the public nodes only hold the most recent ~2,000 blocks of logs, so wider spans simply return what is in that window.
 
 ```bash
 curl -X POST https://rpc.mersennet.com \
@@ -860,7 +860,7 @@ curl -X POST https://rpc.mersennet.com \
 | Field | Meaning |
 |-------|---------|
 | `active` | `false` before `activationHeight`; the genesis set applies until then |
-| `maxValidators` | Active-set size the current epoch was formed with. `maxValidatorsHeight` / `maxValidatorsAfter` (from the 30 Sep release): from the first epoch boundary at or after that height the set holds up to `maxValidatorsAfter` (`0` = no switch configured) |
+| `maxValidators` | Active-set size the current epoch was formed with. `maxValidatorsHeight` / `maxValidatorsAfter` (from the 30 Sep 2026 release): from the first epoch boundary at or after that height the set holds up to `maxValidatorsAfter` (`0` = no switch configured) |
 | `epoch`, `nextEpochAt` | Current epoch index and the height of the next boundary (`epochBlocks` multiples) |
 | `activeSet` | Identities producing blocks this epoch (sorted); `consensusValidators` is the engine's view and should match |
 | `status` | `pending` (registered this epoch), `active`, `standby` (eligible, ranked below `maxValidators`), `jailed`, `exiting` |

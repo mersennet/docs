@@ -9,8 +9,8 @@ The validator set is **permissionless** since block **1,348,200** (Mon 14 Sep 20
 You need a running node with your wallet configured as operator. That is [Step 2 of Run a Node](/validators/run-a-node/#step-2--install-one-command) with `--operator 0xYOUR_WALLET`; the node is verified automatically within about ten minutes of being online.
 :::
 
-:::caution[Protocol upgrade at block 2,127,600 (Sat 3 Oct, ~16:00 UTC): run the 30 Sep release before it]
-From that block the active set grows from **12 to 50** at the epoch boundary: every registered validator with the minimum self-stake produces blocks, still ranked by stake if more than 50 register. It is a consensus switch, so a validator on an older build forks off at that height. Upgrading is the install command again (`curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --operator 0xYOUR_WALLET`), then once more with `--reset-state` if you upgraded from a release before 30 Sep ([why](/resources/changelog/)); the staking page shows *upgrade required* next to your node until it runs the current release. The time is an estimate from the measured block time; the live one is on the explorer's [upgrades page](https://explorer.mersennet.com/upgrades). Earlier switches (19, 20 and 29 Sep) are listed in [Network Info](/getting-started/network-info/#protocol-upgrades).
+:::caution[Protocol upgrade at block 2,127,600 (Sat 3 Oct 2026, ~16:00 UTC): run the 30 Sep 2026 release before it]
+From that block the active set grows from **12 to 50** at the epoch boundary: every registered validator with the minimum self-stake produces blocks, still ranked by stake if more than 50 register. It is a consensus switch, so a validator on an older build forks off at that height. Upgrading is the install command again (`curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --operator 0xYOUR_WALLET`), then once more with `--reset-state` if you upgraded from a release before 30 Sep 2026 ([why](/resources/changelog/)); the staking page shows *upgrade required* next to your node until it runs the current release. The time is an estimate from the measured block time; the live one is on the explorer's [upgrades page](https://explorer.mersennet.com/upgrades). Earlier switches (19, 20 and 29 Sep 2026) are listed in [Network Info](/getting-started/network-info/#protocol-upgrades).
 :::
 
 ## Parameters (testnet)
@@ -19,7 +19,7 @@ From that block the active set grows from **12 to 50** at the epoch boundary: ev
 |---|---|---|
 | Activation | block **1,348,200** (14 Sep 2026, 09:32 UTC) | Registration and epoch transitions start here. Before that the four genesis validators are the set. |
 | Minimum self-stake | **1,000 MRSN** | One faucet claim (1,000 + 1 MRSN for gas). Escrowed by the staking precompile when you register; the bond is taken from your balance after gas, so keep a little above the bond. |
-| Active set size | **12**, **50** from block **2,127,600** (Sat 3 Oct 2026, ~16:00 UTC) | Ranked by self-stake + delegated stake at each epoch boundary. The larger set is a consensus switch (`validator_set.max_validators_height`); validators need the 30 Sep release before that height. |
+| Active set size | **12**, **50** from block **2,127,600** (Sat 3 Oct 2026, ~16:00 UTC) | Ranked by self-stake + delegated stake at each epoch boundary. The larger set is a consensus switch (`validator_set.max_validators_height`); validators need the 30 Sep 2026 release before that height. |
 | Epoch | **1,800 blocks (~1 hour; ~63 min at the observed ~2.1 s)** | Boundaries at heights divisible by 1,800, so they drift off the clock hour; the next one is `nextEpochAt` in `mersennet_validatorSet` and on the staking page. |
 | Joining | register in one epoch → **active from the next** | A registration in epoch N is active from the first block of epoch N+1, at most ~63 minutes later. |
 | Benching | miss **3** leader slots in an epoch (and your misses are at least a tenth of what you proposed) | Since block **1,569,600** (Sat 19 Sep 2026, 19:23 UTC): you are taken out of the **leader rotation for the rest of the epoch**: you keep voting and your stake, and the network stops spending failover rounds on you. Cleared at the boundary, where the jail rule below judges the epoch. A live validator that drops a slot now and then is never benched: three misses out of forty proposed is 7.5%, below the tenth. |
@@ -28,7 +28,7 @@ From that block the active set grows from **12 to 50** at the epoch boundary: ev
 | Key rotation | `rotateValidatorKey` with a proof from the new node key | Effective at the next epoch; delegations follow the validator. |
 | Commission | 0-100% in basis points, set at registration | Share of block rewards kept from delegators. |
 | Slashing | **only for equivocation** (voting for two blocks at one height), 5% | Downtime is never slashed on this testnet: it is jailed. |
-| Rewards | block rewards accrue to the **operator wallet** from block **1,440,000** (16 Sep) | Until then they accrued to the node identity (the node key). The switch is a consensus parameter (`validator_set.rewards_to_operator_height`); nothing to do on your side. |
+| Rewards | block rewards accrue to the **operator wallet** from block **1,440,000** (16 Sep 2026) | Until then they accrued to the node identity (the node key). The switch is a consensus parameter (`validator_set.rewards_to_operator_height`); nothing to do on your side. |
 
 Unbonding of *delegated* stake also takes 7,200 blocks, so one number applies everywhere: about four hours.
 
@@ -126,7 +126,7 @@ The [explorer's Validators page](https://explorer.mersennet.com/validators) rend
 
 - **Stay online.** A validator that is down costs everyone a failover round per missed slot (8 seconds since block 1,400,550; 19 s before), until it is benched after three misses (since block 1,569,600) and jailed at the epoch boundary. Your node starts proposing and voting by itself at the boundary where it becomes active; the log says `this node is in the active validator set: proposing blocks when leader`. Restart quickly after upgrades (`sudo systemctl restart mersennet` is graceful; the node finishes its in-flight block).
 - **Upgrade when `mersennet-check` or the staking page says so, and always before an announced switch height.** Re-running the installer keeps your keys, data and operator setting and refreshes the consensus sections of the config from the canonical one.
-- **If it wedges, it restarts itself.** Since the 16 Sep build the node exits when its head has not moved for five minutes while the network is 60+ blocks ahead, and systemd restarts it; the watchdog never fires on a network-wide halt (nothing is ahead).
+- **If it wedges, it restarts itself.** Since the 16 Sep 2026 build the node exits when its head has not moved for five minutes while the network is 60+ blocks ahead, and systemd restarts it; the watchdog never fires on a network-wide halt (nothing is ahead).
 - **Back up `keys/node_key.json`.** It *is* your validator identity. If it leaks, rotate with `rotateValidatorKey` from a fresh node.
 - **Watch your slots** on the staking page or the explorer: `proposed / missed` for the current epoch tells you whether the network hears you.
 - **Talk to other operators** in the official Telegram chat, [t.me/Mersennet](https://t.me/Mersennet): release announcements and switch heights are posted there first.

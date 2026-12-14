@@ -57,7 +57,7 @@ validator_reward = (block_reward × validator_stake) / total_stake
 - **Halving**: Every 33,550,336 blocks (~2.1 years at ~2 s blocks), the reward halves
 - **Distribution**: The validator's share is credited directly each block to the **operator wallet** (from block 1,440,000; the node identity before that), with no claiming required; delegator rewards accrue in the staking precompile and are collected via `claimRewards`
 
-The more stake you have (your own + delegations), the larger your share of each block's reward, and the higher your ranking in the active set (top 12 at each epoch of 1,800 blocks, ~1 h; top 50 from block 2,127,600, Sat 3 Oct).
+The more stake you have (your own + delegations), the larger your share of each block's reward, and the higher your ranking in the active set (top 12 at each epoch of 1,800 blocks, ~1 h; top 50 from block 2,127,600, Sat 3 Oct 2026).
 
 ## Slashing, benching and jailing
 
