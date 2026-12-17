@@ -52,8 +52,8 @@ There is no uptime guarantee. What you can rely on:
 ## Known limitations
 
 - Shielded accounts, notes and private orders are described in the docs but switch on at the privacy hard fork; today the shielded root is anchored in every block and nothing else.
-- Preview pages in the terminal (spot, options, OTC, copy trading and others) are roadmap mock-ups and say so in a banner; they are not connected to the chain.
-- Validators run on modest hosts; a validator that runs out of memory restarts itself gracefully (a few seconds off the leader rotation) until the next release sizes the state cache.
+- Spot, options, OTC and copy trading are not available in the terminal; perpetual futures are.
+- Validators run on modest hosts; a validator that runs out of memory restarts itself gracefully (a few seconds off the leader rotation); the state cache has a fixed budget (`engine.state_cache_bytes`, 512 MiB by default).
 - The testnet is not the mainnet: mainnet starts from its own genesis, and nothing here carries over unless a program says so explicitly.
 
 ## Open source
