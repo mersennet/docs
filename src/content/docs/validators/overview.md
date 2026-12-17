@@ -81,7 +81,7 @@ Before running a validator, ensure you meet:
 
 | Category | Requirement |
 |----------|-------------|
-| **Hardware** | Minimum 2 cores / 4 GB RAM / 40 GB SSD; recommended 4 cores / 8 GB / 100 GB SSD; 10 Mbps+ with UDP and TCP 30303 open |
+| **Hardware** | Minimum 2 cores / 4 GB RAM / 200 GB SSD; recommended 4 cores / 8 GB / 300 GB SSD ([why](/validators/run-a-node/#step-1--get-a-server)); 10 Mbps+ with UDP and TCP 30303 open |
 | **Software** | 64-bit Linux, glibc 2.34+ (Ubuntu 22.04+ / Debian 12+) for the [release bundle](https://mersennet.com/downloads/); Rust 1.88+ only if building from source (once the repository is published) |
 | **Stake** | 1,000 MRSN self-stake to register (open set since block 1,348,200); the top 12 by self + delegated stake are active (50 from block 2,127,600), recomputed every hour; see [Become a Validator](/validators/become-a-validator/) |
 | **Operational** | 24/7 uptime, monitoring, key management, backup procedures |

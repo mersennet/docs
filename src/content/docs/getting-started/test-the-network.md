@@ -25,7 +25,7 @@ Add the network to your wallet ([Wallet Setup](/getting-started/wallet-setup/): 
 
 ## 3. Run a node
 
-One command on any Ubuntu 22.04+ / Debian 12+ server (4 vCPU, 8 GB RAM and a 100 GB SSD recommended: [hardware](/validators/run-a-node/#step-1--get-a-server)):
+One command on any Ubuntu 22.04+ / Debian 12+ server (4 vCPU, 8 GB RAM and a 300 GB SSD recommended, 200 GB at least: [hardware](/validators/run-a-node/#step-1--get-a-server)):
 
 ```bash
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --operator 0xYOUR_WALLET
