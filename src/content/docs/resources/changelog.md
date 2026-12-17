@@ -7,6 +7,17 @@ Notable milestones and updates for the Mersennet ecosystem.
 
 ---
 
+## December 2026
+
+### Terminal and Explorer
+
+- **17 Dec 2026, terminal**: the market bar shows each asset's outside market price (Index); the [portfolio](https://trade.mersennet.com/portfolio) marks deposits and withdrawals on the result chart and shows the result of each day; referral links come with a QR code; the Telegram alerts bot also writes when a limit order fills. New API route: `/markets/index-prices`.
+- **17 Dec 2026, one menu** on the terminal and the explorer: Trading, Earn, Protocol and Resources.
+- **17 Dec 2026, explorer**: transaction lists show the real amount of an order, deposit or delegation, and [addresses](https://explorer.mersennet.com/accounts) can be sorted by activity or balance.
+- **10 Dec 2026, terminal**: a new layout for the trade screen, sizes in USD, an order sheet for phones, and a leaderboard by real result (equity plus withdrawals minus deposits).
+
+---
+
 ## November 2026
 
 ### The Network Heals Itself After a Split
