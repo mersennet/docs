@@ -10,7 +10,7 @@ Running a validator requires 24/7 visibility into node health, consensus partici
 The network watches every registered validator and the nodes it can reach, and can message you on Telegram about yours. No software on your server: link your operator wallet once.
 
 1. Open the [staking page](https://trade.mersennet.com/staking) with the operator wallet connected. In the **Your node** card, click **Enable Telegram alerts**.
-2. Sign the message (a signature, not a transaction — nothing is sent on chain), then follow the `t.me/…?start=` link and press **Start** in the bot.
+2. Sign the message (a signature, not a transaction: nothing is sent on chain), then follow the `t.me/…?start=` link and press **Start** in the bot.
 3. The bot confirms the link and answers `/status` at any time with your validator's state, build and height. **Disable** in the same card unlinks it.
 
 You are told when your validator:
@@ -18,7 +18,7 @@ You are told when your validator:
 | Event | When |
 |---|---|
 | Changes status | pending → active, active → standby, jailed, exiting… with the reason |
-| Is benched | missed 3 leader slots this epoch — out of the rotation until the epoch boundary |
+| Is benched | missed 3 leader slots this epoch; out of the rotation until the epoch boundary |
 | Is missing slots | 2+ missed leader slots and nothing proposed this epoch |
 | Is jailed | until which epoch, and the escalation count |
 | Falls behind | node height more than 300 blocks behind the chain (and again when it catches up) |
@@ -124,14 +124,14 @@ Create panels for:
 
 - **Block height**: Graph of `mersennet_height` over time
 - **Total stake**: Gauge or stat for `mersennet_total_stake`
-- **Blocks this node proposed**: rate of `mersennet_blocks_produced_total` (stays at 0 on a full node or a validator outside the active set — track `mersennet_height` for liveness)
+- **Blocks this node proposed**: rate of `mersennet_blocks_produced_total` (stays at 0 on a full node or a validator outside the active set; track `mersennet_height` for liveness)
 - **Pending transactions**: `mersennet_mempool_size`
 - **Active validators**: `mersennet_validators_active`
 - **Slashing events**: `mersennet_slashing_events` (critical for validators)
 
 ## Alert Rules
 
-Configure Prometheus alerting to catch issues before they cost you leader slots (benching, jailing) or — for equivocation only — stake.
+Configure Prometheus alerting to catch issues before they cost you leader slots (benching, jailing) or, for equivocation only, stake.
 
 ### Prometheus Alert Rules
 
@@ -203,7 +203,7 @@ To send alerts to email, Slack, or PagerDuty:
 |----------|----------------|
 | **Uptime** | Aim for 99.9%+: three missed leader slots bench you for the rest of the epoch; missing more than 20% of your slots jails you for the next one (1, 2, 4, 8, 16, 24 epochs for consecutive jails). No stake penalty, but no rewards either |
 | **Disk** | Monitor and expand before hitting 10% free |
-| **Peers** | At least one peer (`mersennet-check` → Peers) — the whole network is a dozen or so reachable nodes; keep UDP and TCP 30303 open inbound to be reachable yourself |
+| **Peers** | At least one peer (`mersennet-check` → Peers). The whole network is a dozen or so reachable nodes; keep UDP and TCP 30303 open inbound to be reachable yourself |
 | **Backups** | Backup validator key and config; never expose the key |
 | **Alerts** | Route critical alerts to a channel you monitor 24/7 |
 

@@ -14,7 +14,7 @@ description: "The Mersennet whitepaper: a Layer 1 that combines EVM execution wi
 ## Preface
 
 :::note[Design versus deployment (updated 20 Sep 2026)]
-This paper describes the protocol design. Where the public testnet differs today, the live behaviour is: **leader-gated BFT PoS** with a deterministic, stake-agnostic round-robin leader per height, one signed finality vote per validator and finality at >2/3 of stake (the two-round prevote/precommit pipeline, stake-weighted proposer election and HotStuff-2 are the roadmap path, not what runs); an **open validator set** through the staking precompile at `0x…0400` since block 1,348,200 (1,000 MRSN minimum self-stake, top 12 by stake (50 from block 2,127,600), 1,800-block epochs, 7,200-block unbonding; the live set is on the [explorer](https://explorer.mersennet.com/validators)); **downtime is never slashed** — it is benched and jailed — and only equivocation is; P2P messages are signed but **not encrypted** (Noise is planned); the public testnet runs the `sled` storage backend. Section 22 keeps the implementation record current.
+This paper describes the protocol design. Where the public testnet differs today, the live behaviour is: **leader-gated BFT PoS** with a deterministic, stake-agnostic round-robin leader per height, one signed finality vote per validator and finality at >2/3 of stake (the two-round prevote/precommit pipeline, stake-weighted proposer election and HotStuff-2 are the roadmap path, not what runs); an **open validator set** through the staking precompile at `0x…0400` since block 1,348,200 (1,000 MRSN minimum self-stake, top 12 by stake (50 from block 2,127,600), 1,800-block epochs, 7,200-block unbonding; the live set is on the [explorer](https://explorer.mersennet.com/validators)); **downtime is never slashed** (it is benched and jailed) and only equivocation is; P2P messages are signed but **not encrypted** (Noise is planned); the public testnet runs the `sled` storage backend. Section 22 keeps the implementation record current.
 :::
 
 This document is a technical whitepaper describing the Mersennet protocol, a Layer 1 blockchain that unifies EVM execution with native order matching. It is intended as a specification of the system's design, architecture, and rationale. It is not a formal specification in the sense of the Ethereum Yellow Paper; parameters and mechanisms may evolve based on implementation experience and community feedback. Non-core aspects such as API bindings, client libraries, and operator tooling are documented elsewhere. This whitepaper draws structural inspiration from foundational works including the [Bitcoin whitepaper](https://bitcoin.org/bitcoin.pdf) [1], [Ethereum whitepaper](https://ethereum.org/whitepaper/) [2], [Solana](https://solana.com/solana-whitepaper.pdf) [3], and [Polkadot](https://assets.polkadot.network/Polkadot-whitepaper.pdf) [4].
@@ -559,7 +559,7 @@ Slashing penalizes validators for consensus violations:
 
 Base penalty rates (in basis points):
 - Double-sign: $P_{double} = 500$ bps (5% of stake)
-- Timeout: $P_{timeout} = 100$ bps (1% of stake) — dormant; not applied on the live network (downtime → benching/jail)
+- Timeout: $P_{timeout} = 100$ bps (1% of stake), dormant; not applied on the live network (downtime → benching/jail)
 
 #### 4.6.3 Escalation Mechanism
 
@@ -716,7 +716,7 @@ This ensures liveness: even if leaders fail, the protocol eventually progresses.
 
 #### 4.10.7 Leader Election
 
-Leaders are selected deterministically. The live network uses a stake-agnostic round-robin over the active set — `leader(height, round) = validators[(height + round) mod n]`, skipping benched validators — while the design target is a weighted round-robin based on stake:
+Leaders are selected deterministically. The live network uses a stake-agnostic round-robin over the active set (`leader(height, round) = validators[(height + round) mod n]`, skipping benched validators), while the design target is a weighted round-robin based on stake:
 
 $$leader(round) = validators[\text{weighted\_index}(round)]$$
 
@@ -781,7 +781,7 @@ The mempool maintains pending transactions with fee-based prioritization:
 
 #### 5.3.1 Structure
 
-The mempool maintains three pools — **pending** (executable), **queued** (future-nonce), and **base-fee** (priced below the current base fee) — each organized by sender:
+The mempool maintains three pools (**pending**: executable; **queued**: future-nonce; **base-fee**: priced below the current base fee), each organized by sender:
 $$Pool = \{sender \rightarrow \{nonce \rightarrow Tx\}\}$$
 
 Each sender's transactions are ordered by nonce, and transactions are promoted or demoted between pools as nonces and the base fee move.
@@ -1124,11 +1124,11 @@ $$OrderBook = (bids: \text{BTreeMap}_{\prec}(\mathbb{U}_{256}, \text{VecDeque}(\
 |-----------|-----------------|-------|
 | Insert order (resting) | $O(\log L + 1)$ | $O(1)$ |
 | Cancel order | $O(\log L + k)$ | $O(1)$ |
-| Match (find best level) | $O(1)$ (min/max of BTreeMap) | — |
-| Match (iterate levels) | $O(L \cdot \bar{k})$ worst case | — |
+| Match (find best level) | $O(1)$ (min/max of BTreeMap) | - |
+| Match (iterate levels) | $O(L \cdot \bar{k})$ worst case | - |
 | Get order book view | $O(L \cdot \bar{k})$ | $O(L)$ |
 
-Where $L$ = number of price levels, $k$ = orders at a level, $\bar{k}$ = average orders per level. For liquid markets, $L$ is typically $O(10^2)$–$O(10^3)$, $\bar{k} \approx O(1)$–$O(10)$.
+Where $L$ = number of price levels, $k$ = orders at a level, $\bar{k}$ = average orders per level. For liquid markets, $L$ is typically $O(10^2)$ to $O(10^3)$, $\bar{k} \approx O(1)$ to $O(10)$.
 
 ### 6.5 Matching Algorithm
 
@@ -1625,7 +1625,7 @@ This creates deflationary pressure when network usage is high.
 Total supply is capped at:
 $$S_{max} = 2^{89} - 1 \text{ wei} = 618{,}970{,}019{,}642{,}690{,}137{,}449{,}562{,}111 \text{ wei} \approx 618.97\text{M MRSN}$$
 
-The cap is a Mersenne prime and a **hard protocol ceiling**, not the target circulating supply. Block-reward emission converges to ≈ 154.72M MRSN (see below), well under the cap; the remaining MRSN in circulation comes from genesis allocations (Ecosystem & Grants, Foundation Reserve, Team & Core Contributors, and Sales) whose absolute amounts are finalized at genesis. ~99% of block rewards are emitted by ~year 15 at the public testnet's 2s block cadence (~year 7–8 at the code-default 1s block time).
+The cap is a Mersenne prime and a **hard protocol ceiling**, not the target circulating supply. Block-reward emission converges to ≈ 154.72M MRSN (see below), well under the cap; the remaining MRSN in circulation comes from genesis allocations (Ecosystem & Grants, Foundation Reserve, Team & Core Contributors, and Sales) whose absolute amounts are finalized at genesis. ~99% of block rewards are emitted by ~year 15 at the public testnet's 2s block cadence (~year 7-8 at the code-default 1s block time).
 
 #### 8.2.2 Block Rewards
 
@@ -2213,14 +2213,14 @@ For workloads with high conflict rates (e.g., all transactions touching the same
 
 #### 14.1.2 Block Time and Finality
 
-**Live public testnet (two-round prevote/precommit BFT — the consensus the network runs today):**
+**Live public testnet (two-round prevote/precommit BFT, the consensus the network runs today):**
 - **Block time**: 2 seconds (`block_time_ms = 2000` in the network configuration)
-- **Finality**: single-block — a block is final once signed finality votes from validators holding >2/3 of the stake are seen, so end-to-end finality is **~2 seconds**, set by the block interval rather than by vote latency
+- **Finality**: single-block; a block is final once signed finality votes from validators holding >2/3 of the stake are seen, so end-to-end finality is **~2 seconds**, set by the block interval rather than by vote latency
 
 **HotStuff-2 pipeline (implemented in the node; benchmarked as the upgrade path, not yet live):**
-- **Block proposal**: ~50–100 ms
-- **Phase 1 (Prepare + Vote)**: ~50–100 ms
-- **Phase 2 (QC Formation)**: ~50–100 ms
+- **Block proposal**: ~50-100 ms
+- **Phase 1 (Prepare + Vote)**: ~50-100 ms
+- **Phase 2 (QC Formation)**: ~50-100 ms
 - **2-Chain Commit**: Upon receiving next round's QC
 - **Benchmarked finality**: **~200ms** (2 rounds, single-node/LAN benchmark)
 
@@ -2228,7 +2228,7 @@ For workloads with high conflict rates (e.g., all transactions touching the same
 |----------|----------|-------|
 | **Mersennet testnet (live)** | **~2s** | Bounded by the 2s block interval |
 | Mersennet HotStuff-2 (benchmark) | ~200ms | Implemented upgrade path, not yet deployed |
-| CometBFT | ~500ms–1s | Reference |
+| CometBFT | ~500ms-1s | Reference |
 | Solana | ~400ms (slot) | Optimistic confirmation |
 | Avalanche | ~1.35s | |
 | Ethereum | ~12 min | Full economic finality |
@@ -2238,7 +2238,7 @@ For workloads with high conflict rates (e.g., all transactions touching the same
 MersennetOrders matching is highly efficient:
 - **Order book lookup**: O(log n) per price level (BTreeMap)
 - **Queue operations**: O(1) FIFO enqueue/dequeue
-- **Matching per order**: O(levels × orders_per_level) in worst case; typically O(1)–O(10) for liquid markets
+- **Matching per order**: O(levels × orders_per_level) in worst case; typically O(1) to O(10) for liquid markets
 
 **Benchmarked order throughput (v6.0):**
 - **MersennetOrders continuous matching**: ~1,500,000 operations/second (single-threaded)
@@ -2248,7 +2248,7 @@ MersennetOrders matching is highly efficient:
 #### 14.1.4 Network Limits
 
 On a 1 Gbps connection, block propagation is bounded by:
-- Block size: ~100–500 KB typical (transactions + events + bridge messages)
+- Block size: ~100-500 KB typical (transactions + events + bridge messages)
 - Propagation to ~8 peers: ~4 MB per block
 - At 1 block/second: **~4 MB/s** sustained, well within 1 Gbps
 
@@ -2270,7 +2270,7 @@ Transaction inclusion on the live testnet:
 - Block inclusion: next block (~2s cadence)
 - Finality: with the block (single-block finality)
 
-Total: **~2–4 seconds** from submission to finality, depending on where in the block interval the transaction lands.
+Total: **~2-4 seconds** from submission to finality, depending on where in the block interval the transaction lands.
 
 ### 14.3 Storage
 
@@ -2495,22 +2495,22 @@ The implementation is a six-crate Cargo workspace:
 
 ```
 crates/
-├── core/                       # `mersennet` — engine, consensus (CometBFT-style
+├── core/                       # `mersennet`: engine, consensus (CometBFT-style
 │   │                           # + hotstuff2.rs), parallel EVM executor, mempool,
 │   │                           # precompiles (CLOB 0x0100 + shielded), FBA,
 │   │                           # commit-reveal, state backends (sled/redb/flat),
 │   │                           # bridge, governance, identity, prometheus,
 │   │                           # shielded_* subsystems, config, crypto
-├── network/                    # `mersennet-network` — p2p.rs, net_transport.rs
+├── network/                    # `mersennet-network`: p2p.rs, net_transport.rs
 │   │                           # (TCP sync + UDP gossip), noise.rs encryption
-├── rpc/                        # `mersennet-rpc` — rpc.rs, rpc_router.rs,
+├── rpc/                        # `mersennet-rpc`: rpc.rs, rpc_router.rs,
 │   │                           # rpc_shielded.rs, ws.rs (WebSocket subscriptions)
-├── node/                       # `mersennet-node` — binaries: mersennet,
+├── node/                       # `mersennet-node`: binaries: mersennet,
 │   │                           # genesis, faucet, loadtest, stresstest,
 │   │                           # migrate-genesis
-├── zkp/                        # `mersennet-zkp` — Poseidon, Pedersen, threshold
+├── zkp/                        # `mersennet-zkp`: Poseidon, Pedersen, threshold
 │   │                           # ElGamal, Noir circuit harness
-└── state-proof/                # `mersennet-state-proof` — SP1 state-transition
+└── state-proof/                # `mersennet-state-proof`: SP1 state-transition
                                 # proof envelopes and prover/verifier glue
 sdk/                            # TypeScript SDK (@mersennet/sdk)
 sdk-python/                     # Python SDK (mersennet-sdk)
@@ -2663,7 +2663,7 @@ The following items from v5.0's roadmap have been implemented:
 - **Consensus Upgrade Path**: Evaluate Bullshark [11] and Shoal for DAG-based consensus with zero communication overhead, potentially achieving 40-80% latency reduction over HotStuff-2.
 - **State Sharding**: Partition MersennetOrders markets across shards for horizontal throughput scaling. Each shard processes its own order book independently; cross-shard trades use atomic commit protocols.
 - **SDK Expansion**: Python (`sdk-python/`) and Go (`sdk-go/`) client libraries now ship alongside the TypeScript SDK; a Rust client library remains future work.
-- **Public Testnet** *(live)*: the public testnet (chain ID 131071, ~2 s blocks) runs with an open validator set — the four genesis validators plus community-run ones, the live set on the [explorer](https://explorer.mersennet.com/validators) — a public RPC, faucet, explorer, trading terminal, signed node releases and a points program for traders and node runners; the shielded pool and the bridge remain future work.
+- **Public Testnet** *(live)*: the public testnet (chain ID 131071, ~2 s blocks) runs with an open validator set (the four genesis validators plus community-run ones, the live set on the [explorer](https://explorer.mersennet.com/validators)), a public RPC, faucet, explorer, trading terminal, signed node releases and a points program for traders and node runners; the shielded pool and the bridge remain future work.
 - **Mainnet Launch**: Production deployment with genesis validator ceremony.
 
 ### 16.6 Research Areas
@@ -3018,11 +3018,11 @@ Summary of asymptotic complexity for key operations:
 | Component | Operation | Time | Space |
 |-----------|-----------|------|-------|
 | **Mempool** | Insert tx | $O(\log k)$ | $O(1)$ |
-| | Evict (full) | $O(n)$ scan | — |
+| | Evict (full) | $O(n)$ scan | - |
 | | Select for block | $O(n \log n)$ sort | $O(m)$ |
-| | Promote/Demote | $O(n)$ scan | — |
+| | Promote/Demote | $O(n)$ scan | - |
 | **EVM (sequential)** | Execute tx | $O(gas)$ | $O(1)$ per op |
-| | SLOAD/SSTORE | $O(\log |St|)$ | — |
+| | SLOAD/SSTORE | $O(\log |St|)$ | - |
 | **EVM (parallel)** *(v6.0)* | Dependency analysis | $O(n)$ | $O(n \cdot |A|)$ |
 | | Group formation (Union-Find) | $O(n \cdot \alpha(n))$ | $O(n)$ |
 | | Parallel execution | $O(\max_g |G_g| \cdot gas)$ | $O(k \cdot |DB|)$ |
@@ -3036,9 +3036,9 @@ Summary of asymptotic complexity for key operations:
 | **CLOB Precompile** *(v6.0)* | ABI decode + dispatch | $O(1)$ | $O(1)$ |
 | | placeOrder | $O(\log L + \bar{k})$ | $O(1)$ |
 | **Commit-Reveal** *(v6.0)* | Commit/Reveal | $O(1)$ hash | $O(1)$ |
-| | Prune expired | $O(n)$ | — |
+| | Prune expired | $O(n)$ | - |
 | **Bridge** | Enqueue/Dequeue | $O(1)$ | $O(1)$ |
-| **State** | Commit (incremental) | $O(|dirty|)$ | — |
+| **State** | Commit (incremental) | $O(|dirty|)$ | - |
 | | State root | $O(N \log N)$ sort + hash | $O(N)$ |
 | **Consensus (CometBFT)** | Finality round | $O(|V|)$ messages | $O(|V|)$ |
 | **Consensus (HotStuff-2)** *(v6.0)* | Propose + Vote | $O(|V|)$ linear | $O(|V|)$ |
@@ -3169,16 +3169,16 @@ Collateral withdrawal is performed via the CLOB precompile (`withdrawCollateral(
 | `eth_chainId` | `mersennetId` | Returns chain ID |
 | `eth_blockNumber` | `mersennet_blockNumber` | Returns latest block number |
 | `eth_getBalance` | `mersennet_getBalance` | Returns account balance |
-| `eth_getBlockByHash` | — | Returns block by hash |
-| `eth_gasPrice` | — | Returns current gas price |
-| `eth_getCode` | — | Returns contract code |
-| `eth_getStorageAt` | — | Returns storage value |
-| `eth_getTransactionCount` | — | Returns account nonce |
-| `eth_call` | — | Simulates call (no state change) |
-| `eth_estimateGas` | — | Estimates gas for call |
+| `eth_getBlockByHash` | - | Returns block by hash |
+| `eth_gasPrice` | - | Returns current gas price |
+| `eth_getCode` | - | Returns contract code |
+| `eth_getStorageAt` | - | Returns storage value |
+| `eth_getTransactionCount` | - | Returns account nonce |
+| `eth_call` | - | Simulates call (no state change) |
+| `eth_estimateGas` | - | Estimates gas for call |
 | `eth_sendRawTransaction` | `mersennet_sendTransaction` | Submits signed transaction |
-| `net_version` | — | Returns network ID |
-| `web3_clientVersion` | — | Returns client version |
+| `net_version` | - | Returns network ID |
+| `web3_clientVersion` | - | Returns client version |
 
 **CLOB Precompile ABI** *(accessible from Solidity at `0x0100`)*:
 

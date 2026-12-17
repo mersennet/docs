@@ -21,7 +21,7 @@
       const status = document.querySelector('[data-add-mersennet-status]');
       const eth = (window as any).ethereum;
       if (!eth) {
-        if (status) status.textContent = 'MetaMask not detected — install it first.';
+        if (status) status.textContent = 'MetaMask not detected: install it first.';
         return;
       }
       try {

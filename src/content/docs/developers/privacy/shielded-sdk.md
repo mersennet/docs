@@ -23,7 +23,7 @@ npm install /path/to/sdk-ts
 
 | Area | Exports |
 |---|---|
-| Shielded client | `ShieldedClient` (`getBalance`, `reconstructBalances`, `scanOwnNotes`, `scanRecentBlocks`, `placeOrder`, `setProver`, `setGrantedViewingMaterial`, `publicKeys`), `ViewingKeyHelpers`, `createOwnerViewingMaterial`, `createMockNoteDecryptor` — `ViewingKeyHelpers.fromSeed` / `delegateViewToken` are deterministic test helpers today; production key derivation and grant tokens are not implemented yet |
+| Shielded client | `ShieldedClient` (`getBalance`, `reconstructBalances`, `scanOwnNotes`, `scanRecentBlocks`, `placeOrder`, `setProver`, `setGrantedViewingMaterial`, `publicKeys`), `ViewingKeyHelpers`, `createOwnerViewingMaterial`, `createMockNoteDecryptor`. `ViewingKeyHelpers.fromSeed` / `delegateViewToken` are deterministic test helpers today; production key derivation and grant tokens are not implemented yet |
 | Attestations | `buildPortfolioAttestation`, `verifyAttestation`, `computePortfolioDigest`, `ATTESTATION_VERSION`, `ComplianceAttestation` |
 | Note scanning | `scanGrantedNotes`, `parseEncryptedNotePayload`, `parseShieldedNotePlaintext` |
 | Reconstruction | `reconstructPortfolio`, `scanAndReconstructBalances`, `defaultNullifierDeriver` |
@@ -33,7 +33,7 @@ npm install /path/to/sdk-ts
 
 ## Client-side proving (`NoirWasmProver`)
 
-Shielded transactions require a Noir proof generated in the wallet, so keys never leave the device. `NoirWasmProver` wraps a proving backend that the wallet injects (built on `@noir-lang/noir_js` + `@aztec/bb.js`). Until the order circuits ship, `ShieldedClient.placeOrder` feeds mock public inputs to the prover — the flow is end-to-end testable, the proof is not yet meaningful.
+Shielded transactions require a Noir proof generated in the wallet, so keys never leave the device. `NoirWasmProver` wraps a proving backend that the wallet injects (built on `@noir-lang/noir_js` + `@aztec/bb.js`). Until the order circuits ship, `ShieldedClient.placeOrder` feeds mock public inputs to the prover: the flow is end-to-end testable, the proof is not yet meaningful.
 
 ```ts
 import { NoirWasmProver } from '@mersennet/sdk';

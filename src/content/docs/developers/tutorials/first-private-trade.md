@@ -7,10 +7,10 @@ description: "An end-to-end walkthrough: connect to the Mersennet testnet, shiel
 Shielded trading activates at the privacy hard fork; the shielded pool is anchored in every block today but private orders are not accepted yet. This tutorial describes the post-fork flow. To trade on the testnet today, see [Your First Trade](/getting-started/first-trade/) (terminal) or [Trade via SDK and RPC](/developers/tutorials/trade-via-sdk/).
 :::
 
-Once the privacy hard fork is live, this walkthrough takes about fifteen minutes: from an empty wallet to a settled trade that nobody (not the node, not the sequencer, not the order book) could attribute to you, using the real `@mersennet/sdk`. Until then, steps 1–2 work on the public testnet and the rest can be rehearsed against a local privacy-enabled node.
+Once the privacy hard fork is live, this walkthrough takes about fifteen minutes: from an empty wallet to a settled trade that nobody (not the node, not the sequencer, not the order book) could attribute to you, using the real `@mersennet/sdk`. Until then, steps 1-2 work on the public testnet and the rest can be rehearsed against a local privacy-enabled node.
 
 :::caution[Shielded methods are fork-gated]
-Steps 1–2 (connect, faucet) run against the live public testnet today. The shielded mutation methods used in Steps 3–5 (`mersennet_submitShield`, `mersennet_submitShieldedOrder`, …) are gated by the **privacy hard fork** and return error `-32605` on the current public testnet until it activates. To run those steps end-to-end now, use a local dev node started in privacy mode; the code is identical.
+Steps 1-2 (connect, faucet) run against the live public testnet today. The shielded mutation methods used in Steps 3-5 (`mersennet_submitShield`, `mersennet_submitShieldedOrder`, …) are gated by the **privacy hard fork** and return error `-32605` on the current public testnet until it activates. To run those steps end-to-end now, use a local dev node started in privacy mode; the code is identical.
 :::
 
 ## What you'll build
@@ -114,11 +114,11 @@ const note: Note = {
 const commitment = defaultNoteCommitment(note);
 
 // The shield envelope is the bincode encoding of the node's `ShieldTx`:
-// { from, amount, outputCommitment, encryptedOutput, proof } — five fields,
+// { from, amount, outputCommitment, encryptedOutput, proof }: five fields,
 // including the note ciphertext for the recipient and the output-circuit
 // proof (see the Shielded JSON-RPC reference for the layout). The SDK's
 // envelope builder ships with the privacy hard fork; until then this step
-// is illustrative — a hand-rolled concatenation of the first three fields is
+// is illustrative: a hand-rolled concatenation of the first three fields is
 // rejected with -32602 "invalid shield envelope".
 const shieldEnvelopeHex: string = encodeShieldTx({
   from: '0xYourWalletAddress',      // the transparent account funded in Step 2

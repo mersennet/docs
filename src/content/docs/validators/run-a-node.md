@@ -12,31 +12,35 @@ On any Ubuntu 22.04+ / Debian 12+ server, with your wallet address in place of `
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --operator 0xYOUR_WALLET
 ```
 
-Then `mersennet-check`: you want **in sync** and **visible**. That is the whole install — the node is verified automatically within about ten minutes and earns 500 points a day. Everything below is the same thing, step by step.
+Then `mersennet-check`: you want **in sync** and **visible**. That is the whole install: the node is verified automatically within about ten minutes and earns 500 points a day. Everything below is the same thing, step by step.
 :::
 
-:::note[What a node is — and is not — today]
+:::note[What a node is, and is not, today]
 A full node follows the chain and serves RPC; a **validator** additionally signs blocks. Since block 1,348,200 the set is open: any full node whose operator bonds 1,000 MRSN can register and join at the next epoch. See [Becoming a validator](#becoming-a-validator).
 :::
 
-## Step 1 — Get a server
+<span id="step-1--get-a-server"></span>
+
+## Step 1: Get a server
 
 | | Minimum | Recommended |
 |---|---|---|
-| OS | Ubuntu 22.04+ or Debian 12+ (x86-64) | Ubuntu 24.04 LTS |
+| OS | Ubuntu 22.04+ or Debian 12+ (x86-64 or ARM64) | Ubuntu 24.04 LTS |
 | CPU / RAM | 2 cores / 4 GB | 4 cores / 8 GB |
-| Disk | 200 GB SSD (a node holds ~120 GB in Nov 2026) | 300 GB+ SSD (chain data grows ~1.7 GB/day, ~50 GB a month) |
+| Disk | 200 GB SSD (a fresh full node holds ~115 GB in Dec 2026, one that has run for months ~170 GB; a validator with `--prune` about 3 GB once installed, but the install first unpacks the full snapshot, see below) | 300 GB+ SSD for a full history node (chain data grows ~1.7 GB/day, ~50 GB a month) |
 | Network | 10 Mbps, outbound UDP+TCP 30303 allowed; expect ~10 GB/day of traffic (mostly relayed transactions) | Inbound 30303 open too |
 
-You need `sudo` (root) on the machine. That is the whole list — no Rust, no Git, no build tools (`python3` and `openssl`, present on standard Ubuntu/Debian images, are used for the config merge and the signature check).
+You need `sudo` (root) on the machine. That is the whole list: no Rust, no Git, no build tools (`python3` and `openssl`, present on standard Ubuntu/Debian images, are used for the config merge and the signature check).
 
 :::tip[Using a separate disk or block volume]
 Mount it first (e.g. at `/mnt/blockstorage`) and pass `--data-dir` in Step 2. The chain data and your node key go there; nothing else about the install changes.
 :::
 
-## Step 2 — Install (one command)
+<span id="step-2--install-one-command"></span>
 
-Run from **any directory** — it downloads the latest release, verifies its signature and checksum, installs the binary and config, creates a `mersennet` system user, restores the latest **state snapshot** (about 16 GB, SHA-256 verified) so the node only has to sync the last few hours instead of replaying the whole chain, and starts a hardened systemd service:
+## Step 2: Install (one command)
+
+Run from **any directory**. It downloads the latest release, verifies its signature and checksum, installs the binary and config, creates a `mersennet` system user, restores the latest **state snapshot** (about 20 GB, SHA-256 verified) so the node only has to sync the last few hours instead of replaying the whole chain, and starts a hardened systemd service:
 
 ```bash
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash
@@ -48,6 +52,12 @@ Chain data on a mounted volume instead of the OS disk:
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --data-dir /mnt/blockstorage/mersennet
 ```
 
+**Validators: add `--prune`.** The node then keeps only the most recent 100,000 blocks (about 2.3 days): a validator needs no history. The installer rewrites the chain database with just that, so the disk drops from ~115 GB to about 3 GB; afterwards the node deletes older blocks itself as new ones arrive. The database still gathers dead space again, 1 to 2 GB a day: each upgrade with `--prune` gives it back, and so does `sudo mersennet-compact` at any time (the node stops for about a minute; `mersennet-check` says when it is worth it). On a node that already holds the full history (an upgrade) the rewrite takes under a minute (29 s on 8 vCPUs for 4.27M blocks) with the node stopped, like any upgrade restart. A fresh install with `--prune` unpacks the full snapshot first, so it needs that room once. `--prune=N` keeps N blocks (at least 10,000), `--no-prune` keeps everything again, and the setting survives upgrades. Leave it off on nodes that serve history (explorers, indexers, public RPC): below its floor a pruned node answers block and receipt queries with `null` and refuses `eth_getLogs` ranges with "history pruned".
+
+```bash
+curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --prune
+```
+
 Other option: `--rpc-public` listens for JSON-RPC on `0.0.0.0:8545` instead of localhost (only if you know you want that).
 
 The installer ends with `Done. Your node is running as a systemd service.` If it prints an error instead, copy the last log lines it shows when you ask for help.
@@ -57,41 +67,43 @@ The installer ends with `Done. Your node is running as a systemd service.` If it
 
 | Path | Contents |
 |------|----------|
-| `/usr/local/bin/mersennet` | Node binary — the same build the validators run (its sha256 is listed in the bundle README) |
+| `/usr/local/bin/mersennet` | Node binary: the same build the validators run (its sha256 is listed in the bundle README) |
 | `/usr/local/bin/mersennet-check` | Health check command (Step 3) |
 | `/etc/mersennet/config.json` | Canonical testnet config. Never edit `genesis`, `engine.chain_id` or `token_economics` |
-| `/var/lib/mersennet` (or your `--data-dir`) | `data/` chain state and `keys/node_key.json` (your peer identity — back it up) |
+| `/var/lib/mersennet` (or your `--data-dir`) | `data/` chain state and `keys/node_key.json` (your peer identity: back it up) |
 | `/etc/systemd/system/mersennet.service` | The service (auto-restart, sandboxed) |
+| `/usr/local/bin/mersennet-heal`, `/etc/systemd/system/mersennet-heal.service` | Self-heal: when the node reports that it is on a branch it can no longer roll back (exit code 6), restores the latest snapshot and starts it again |
+| `/usr/local/bin/mersennet-compact` | Rewrites the chain database with only its live data (run by the installer with `--prune` or `--compact`, and by the self-heal on a pruned node) |
 
-Everything it downloads is listed with checksums at [mersennet.com/downloads](https://mersennet.com/downloads/). To inspect before running, download the tarball from that page, extract it, and run `sudo bash install.sh` yourself — the one-liner does exactly that.
+Everything it downloads is listed with checksums at [mersennet.com/downloads](https://mersennet.com/downloads/). To inspect before running, download the tarball from that page, extract it, and run `sudo bash install.sh` yourself: the one-liner does exactly that.
 </details>
 
-## Step 3 — Check that it is syncing
+## Step 3: Check that it is syncing
 
 ```bash
 mersennet-check
 ```
 
 ```text
-Mersennet node check — 2026-09-20 08:40 UTC
+Mersennet node check, 2026-09-20 08:40 UTC
 
 Service      running since 2026-09-20 07:58:11
-Block height 1592301 / 1592301 network — in sync
-Peers        7 (P2P connections: validators, public RPC nodes and other full nodes — not the validator count)
+Block height 1592301 / 1592301 network: in sync
+Peers        7 (P2P connections: validators, public RPC nodes and other full nodes, not the validator count)
 Chain ID     131071 (Mersennet testnet)
-Visibility   visible — the network hears this node as 203.0.113.10 · id 3f9a2c (explorer → Network → Network nodes)
-Reachable    yes — tcp/30303 answers from the internet (verification and registration work)
-Operator     0xYourWallet — verified node runner, earning 500 points/day at https://trade.mersennet.com/points
-Validator    0x3f9a…c2e1 — not registered; bond 1,000 MRSN at https://trade.mersennet.com/staking to start producing blocks
-Binary       dbe97a61d989 — up to date (release f67d812)
-Data dir     /mnt/blockstorage/mersennet — 16G used, 264G free on /mnt/blockstorage
+Visibility   visible: the network hears this node as 203.0.113.10 · id 3f9a2c (explorer → Network → Network nodes)
+Reachable    yes: tcp/30303 answers from the internet (verification and registration work)
+Operator     0xYourWallet: verified node runner, earning 500 points/day at https://trade.mersennet.com/points
+Validator    0x3f9a…c2e1: not registered; bond 1,000 MRSN at https://trade.mersennet.com/staking to start producing blocks
+Binary       dbe97a61d989: up to date (release f67d812)
+Data dir     /mnt/blockstorage/mersennet: 16G used, 264G free on /mnt/blockstorage
 Node key     /mnt/blockstorage/mersennet/keys/node_key.json (back this up to keep your peer identity)
 ```
 
-- **syncing → catching up → in sync** is the normal sequence. A fresh install starts from a snapshot taken within the last six hours, so it is usually in sync within a minute or two; the line shows the measured rate and an ETA. Run `mersennet-check` again later.
-- **Visibility: visible** means the public RPC node is receiving your gossip. Your node is then listed on the [explorer's Network page](https://explorer.mersennet.com/network) under *Network nodes* as a community node — by network prefix plus the id printed here, so you can recognise it without your full IP being published.
+- **syncing → catching up → in sync** is the normal sequence. A fresh install starts from a snapshot taken within the last six hours, so it is usually in sync within a few minutes; the line shows the measured rate and an ETA. Run `mersennet-check` again later.
+- **Visibility: visible** means the public RPC node is receiving your gossip. Your node is then listed on the [explorer's Network page](https://explorer.mersennet.com/network) under *Network nodes* as a community node, by network prefix plus the id printed here, so you can recognise it without your full IP being published.
 - **Peers 0** for more than a minute means outbound UDP+TCP 30303 is blocked on your host or provider firewall.
-- **Binary: update available** means a new release is out — re-run the Step 2 command to upgrade in place.
+- **Binary: update available** means a new release is out: re-run the Step 2 command to upgrade in place.
 - **Local RPC not answering** right after install is normal for a few seconds; if it persists, read the logs: `journalctl -u mersennet -n 50 --no-pager`.
 
 When it says **in sync**, you are done. Your node is verifying the same blocks you see on the [explorer](https://explorer.mersennet.com) and can answer JSON-RPC on `http://127.0.0.1:8545`:
@@ -101,19 +113,21 @@ curl -s http://127.0.0.1:8545 -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}'
 ```
 
-## Step 4 — Maintenance
+<span id="step-4--maintenance"></span>
+
+## Step 4: Maintenance
 
 | Task | Command |
 |------|---------|
 | Status | `mersennet-check` · `systemctl status mersennet` |
 | Logs | `journalctl -u mersennet -f` |
-| **Stop** (take the node down) | `sudo systemctl stop mersennet` — graceful, the node finishes its in-flight block. It stays down until you run `sudo systemctl start mersennet` or the server reboots; `sudo systemctl disable --now mersennet` keeps it down across reboots (`sudo systemctl enable --now mersennet` brings it back) |
+| **Stop** (take the node down) | `sudo systemctl stop mersennet`: graceful, the node finishes its in-flight block. It stays down until you run `sudo systemctl start mersennet` or the server reboots; `sudo systemctl disable --now mersennet` keeps it down across reboots (`sudo systemctl enable --now mersennet` brings it back) |
 | Restart | `sudo systemctl restart mersennet` |
-| **Upgrade** to a new release | Re-run the Step 2 command — it replaces the binary, restarts the service, keeps data and keys |
+| **Upgrade** to a new release | Re-run the Step 2 command: it replaces the binary, restarts the service, keeps data and keys |
 | Back up your identity | Copy `keys/node_key.json` from your data dir somewhere safe |
 | Move to a new server | [Move the node to a new VPS](#move-the-node-to-a-new-vps) (below) |
-| Let others sync from you | Open **UDP+TCP 30303** inbound (`sudo ufw allow 30303` — the installer does this if ufw is active) |
-| Uninstall | `sudo systemctl disable --now mersennet && sudo rm -f /etc/systemd/system/mersennet.service /usr/local/bin/mersennet /usr/local/bin/mersennet.prev /usr/local/bin/mersennet-check && sudo rm -rf /etc/mersennet && sudo userdel mersennet` — then delete the data dir if you want the chain data gone |
+| Let others sync from you | Open **UDP+TCP 30303** inbound (`sudo ufw allow 30303`; the installer does this if ufw is active) |
+| Uninstall | `sudo systemctl disable --now mersennet && sudo rm -f /etc/systemd/system/mersennet.service /usr/local/bin/mersennet /usr/local/bin/mersennet.prev /usr/local/bin/mersennet-check && sudo rm -rf /etc/mersennet && sudo userdel mersennet`, then delete the data dir if you want the chain data gone |
 
 **Validators:** while the node is down it misses its leader slots. Three misses in an epoch bench it for the rest of that epoch; missing more than 20% of an epoch's slots jails it for the next one. No stake is lost either way, so keep stops short and you lose at most an hour of rewards.
 
@@ -167,14 +181,14 @@ That is the complete guide for running a node. Everything below is background, t
 
 Your node can earn **500 points a day** on [trade.mersennet.com/points](https://trade.mersennet.com/points) while it is online. The node proves it is yours: it signs an attestation with its node key that names your wallet as operator, and the terminal checks it against the node directly (port 30303).
 
-1. Tell the node who operates it — either at install time:
+1. Tell the node who operates it, either at install time:
 
    ```bash
    curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --operator 0xYOUR_WALLET
    ```
 
    or afterwards by adding `"operator_address": "0xyour_wallet"` to the `p2p` section of `/etc/mersennet/config.json` and running `sudo systemctl restart mersennet`.
-2. Wait. Within about ten minutes of the network hearing your node, the terminal probes it, sees the operator address it signs, and marks it **verified** — on [trade.mersennet.com/points](https://trade.mersennet.com/points) (connect with that wallet) and on the explorer's Network page next to your node's id. Nothing to click.
+2. Wait. Within about ten minutes of the network hearing your node, the terminal probes it, sees the operator address it signs, and marks it **verified**: on [trade.mersennet.com/points](https://trade.mersennet.com/points) (connect with that wallet) and on the explorer's Network page next to your node's id. Nothing to click.
 3. Optional: on the Points page you can also enter your node's public IP and press **Sign & verify** for an immediate check, or if your node runs behind NAT and is not directly reachable.
 4. The terminal re-checks the node every 30 minutes; points are credited once per day while it answers. Several nodes under one wallet earn as one.
 
@@ -182,29 +196,29 @@ If verification fails, the message says why: port 30303/tcp not reachable from t
 
 ## Becoming a validator
 
-The set is open since block 1,348,200. With your node verified (above), open [trade.mersennet.com/staking](https://trade.mersennet.com/staking) with the operator wallet, choose a self-stake of at least **1,000 MRSN** and press **Bond & register** — you produce blocks from the next hourly epoch. Parameters, lifecycle (pending, active, standby, jailed, exiting), raw precompile calls and operating advice are on [Become a Validator](/validators/become-a-validator/).
+The set is open since block 1,348,200. With your node verified (above), open [trade.mersennet.com/staking](https://trade.mersennet.com/staking) with the operator wallet, choose a self-stake of at least **1,000 MRSN** and press **Bond & register**: you produce blocks from the next hourly epoch. Parameters, lifecycle (pending, active, standby, jailed, exiting), raw precompile calls and operating advice are on [Become a Validator](/validators/become-a-validator/).
 
 ## Frequently asked
 
-**My node is running but does not appear in the validator list.** A full node is not a validator until you register it. Verified nodes show on the explorer's *Network* page (with your operator badge); validators show on its *Validators* page after you register on [trade.mersennet.com/staking](https://trade.mersennet.com/staking) — see [Become a Validator](/validators/become-a-validator/). `mersennet-check` saying *in sync* and *visible* is what success looks like today; the explorer's Network page lists it as a community node.
+**My node is running but does not appear in the validator list.** A full node is not a validator until you register it. Verified nodes show on the explorer's *Network* page (with your operator badge); validators show on its *Validators* page after you register on [trade.mersennet.com/staking](https://trade.mersennet.com/staking), see [Become a Validator](/validators/become-a-validator/). `mersennet-check` saying *in sync* and *visible* is what success looks like today; the explorer's Network page lists it as a community node.
 
-**`mersennet-check` prints `State … does not match the chain`, or the log shows `RESTORED STATE ROOT MISMATCH`.** Your node ran an older build through a consensus upgrade and its state diverged. Re-run the installer with `--reset-state` (add the same `--data-dir` / `--operator` flags you used before): it keeps your keys and identity, discards the chain state and restores the latest snapshot — back in sync in about a minute.
+**`mersennet-check` prints `State … does not match the chain`, or the log shows `RESTORED STATE ROOT MISMATCH`.** Your node ran an older build through a consensus upgrade and its state diverged. Re-run the installer with `--reset-state` (add the same `--data-dir` / `--operator` flags you used before): it keeps your keys and identity, discards the chain state and restores the latest snapshot, and the node is back in sync in about a minute.
 
-**…right after a `--reset-state` on the 30 Sep release (`8c497bb`), or with `imported-block local state-root recompute differs from canonical` every so often.** Expected, and nothing to do; please do not reset again. Both messages compare your state with the state root in a block's header, which is whatever that block's producer computed. A validator that has not yet upgraded *and* reset once since 30 Sep still carries the fee-share drift that release fixed, so its blocks disagree with every correct node; when such a block is the snapshot's head, the restore check reports it too. Your node keeps the network's state and follows the chain. The messages stop once every validator has upgraded and reset; one reset on `8c497bb` is all a node needs.
+**…right after a `--reset-state` on the 30 Sep 2026 release (`8c497bb`), or with `imported-block local state-root recompute differs from canonical` every so often.** Expected, and nothing to do; please do not reset again. Both messages compare your state with the state root in a block's header, which is whatever that block's producer computed. A validator that has not yet upgraded *and* reset once since 30 Sep 2026 still carries the fee-share drift that release fixed, so its blocks disagree with every correct node; when such a block is the snapshot's head, the restore check reports it too. Your node keeps the network's state and follows the chain. The messages stop once every validator has upgraded and reset; one reset on `8c497bb` is all a node needs.
 
 ```bash
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --reset-state --operator 0xYOUR_WALLET
 ```
 
-**The log repeats `resuming chain from persisted height persisted_height=N next_block=N+1` and then `FORK DETECTED … height=N+1 … parent hash mismatch`, every few minutes, and `mersennet-check` shows height N−1.** The state on disk was committed at block N but the block record for N was never written (the process was killed between the two writes — on the redb backend nothing detected it). The node then compares every block N+1 against a head of N−1 and refuses block N as already applied, so it never recovers on its own; the liveness watchdog restarts it every five minutes, which is why the resume line repeats. Fix on `f67d812`: make sure `engine.storage_backend` is `"sled"` (or absent), then `sudo bash install.sh --reset-state` with the same `--data-dir` / `--operator` flags as your original install — it removes `data/state` (both formats) and restores the current snapshot, and the node is in sync within a minute. Confirm with `mersennet-check` that *Data dir* is the directory you expected and *Block height* reads *in sync*. If the reset does not change anything, the node is reading a different directory than the installer reset (a manual run from the bundle directory, or an absolute `engine.state_path`): stop it, delete that directory's `data/state`, and start it again. The next release fills the missing block record from a peer automatically.
+**The log repeats `resuming chain from persisted height persisted_height=N next_block=N+1` and then `FORK DETECTED … height=N+1 … parent hash mismatch`, every few minutes, and `mersennet-check` shows height N−1.** The state on disk was committed at block N but the block record for N was never written (the process was killed between the two writes; on the redb backend nothing detected it). The node then compares every block N+1 against a head of N−1 and refuses block N as already applied, so it never recovers on its own; the liveness watchdog restarts it every five minutes, which is why the resume line repeats. Fix on `f67d812`: make sure `engine.storage_backend` is `"sled"` (or absent), then `sudo bash install.sh --reset-state` with the same `--data-dir` / `--operator` flags as your original install: it removes `data/state` (both formats) and restores the current snapshot, and the node is in sync within a minute. Confirm with `mersennet-check` that *Data dir* is the directory you expected and *Block height* reads *in sync*. If the reset does not change anything, the node is reading a different directory than the installer reset (a manual run from the bundle directory, or an absolute `engine.state_path`): stop it, delete that directory's `data/state`, and start it again. The next release fills the missing block record from a peer automatically.
 
-**My node stopped advancing (the explorer moves, `mersennet-check` shows the same height).** Since the 16 Sep release the node notices this itself: when its head has not moved for five minutes while the network is at least 60 blocks ahead, it exits and systemd restarts it (log line *"head has not advanced while the network moved on"*). On an older build, `sudo systemctl restart mersennet` does the same by hand. If it happens repeatedly, send us `journalctl -u mersennet -n 300 --no-pager` in the [Telegram chat](https://t.me/Mersennet) or through the terminal's [feedback form](https://trade.mersennet.com/feedback) — such reports are exactly what the testnet is for.
+**My node stopped advancing (the explorer moves, `mersennet-check` shows the same height).** Since the 16 Sep 2026 release the node notices this itself: when its head has not moved for five minutes while the network is at least 60 blocks ahead, it exits and systemd restarts it (log line *"head has not advanced while the network moved on"*). On an older build, `sudo systemctl restart mersennet` does the same by hand. If it happens repeatedly, send us `journalctl -u mersennet -n 300 --no-pager` in the [Telegram chat](https://t.me/Mersennet) or through the terminal's [feedback form](https://trade.mersennet.com/feedback). Such reports are exactly what the testnet is for.
 
-**Do I have to upgrade when a new release comes out?** For a full node: whenever convenient — `mersennet-check` says *update available*. For a **validator: yes, before the next protocol switch height** (listed on [Network Info](/getting-started/network-info/#protocol-upgrades) and announced on [Become a Validator](/validators/become-a-validator/) and the [changelog](/resources/changelog/); the staking page warns when your node is behind the current release). A validator on an old build applies the old rules from the switch height on, disagrees with the network about the next leader or the validator set, and forks off — it then needs `--reset-state`. Upgrading is the same one-line command as installing; it keeps your keys and data and takes under a minute.
+**Do I have to upgrade when a new release comes out?** For a full node: whenever convenient (`mersennet-check` says *update available*). For a **validator: yes, before the next protocol switch height** (listed on [Network Info](/getting-started/network-info/#protocol-upgrades) and announced on [Become a Validator](/validators/become-a-validator/) and the [changelog](/resources/changelog/); the staking page warns when your node is behind the current release). A validator on an old build applies the old rules from the switch height on, disagrees with the network about the next leader or the validator set, and forks off; it then needs `--reset-state`. Upgrading is the same one-line command as installing; it keeps your keys and data and takes under a minute.
 
 **How do I move my node to another VPS?** Install on the new server, stop the old node for good, then copy `keys/node_key.json` across. For a validator, never let both servers run that key at once. Step by step: [Move the node to a new VPS](#move-the-node-to-a-new-vps).
 
-**Do I need to do everything on this page?** No. Steps 1–4 are the whole thing. The sections below are reference material.
+**Do I need to do everything on this page?** No. Steps 1-4 are the whole thing. The sections below are reference material.
 
 **Where do I run the commands? Does `cd ~` matter?** Anywhere. The one-line installer downloads into a temporary directory and cleans up; your current directory is irrelevant. Chain data always goes to `/var/lib/mersennet` unless you pass `--data-dir`.
 
@@ -212,11 +226,13 @@ curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --reset-
 
 **Where does the 1,000,000 MRSN come from and how do I get it?** It is the genesis stake of the four founding validators, written into the genesis config before the chain started. You do not need it: the minimum self-stake for a new validator is 1,000 MRSN.
 
-**How long does the first sync take?** A few minutes: the installer restores the latest published state snapshot (taken every six hours, about 16 GB compressed, SHA-256 verified) and the node then replays only the blocks since. Replaying the whole chain from genesis (`--from-genesis`) currently stops at block 2,670,941: some blocks from October, made by a validator still on an old build, no longer re-derive their hash from the copy other nodes store. A fix is planned; until then use the snapshot (the default). The node verifies every block it imports on top of the snapshot.
+**How long does the first sync take?** Usually 10 to 20 minutes on a server with a fast connection: the installer downloads and unpacks the latest published state snapshot (taken every six hours, about 20 GB compressed, SHA-256 verified) and the node then replays only the blocks since. Replaying the whole chain from genesis (`--from-genesis`) takes about six hours on 8 vCPUs. Some blocks from October, made by a validator still on an old build, no longer re-derive their hash from the copy other nodes store; the node checks that stretch of history against a checkpoint built into the release (block 4,264,001) instead. The node verifies every block it imports on top of the snapshot.
 
-**Why is `data/state/blobs` so large, and can I shrink it?** It is the chain's block history: every block since genesis (over 4 million), which the database keeps as separate files once a record is large. A full node keeps all of it, so `data/state` is about 120 GB in November 2026 (about 100 GB of it in `blobs`) and grows by about 1.7 GB a day. Do not delete files there: the database would be corrupt and the node would need `--reset-state`. Reinstalling with `--reset-state` does not shrink it either, because the snapshot carries the same history. A pruned mode for validators that keeps only recent blocks (about 15 GB in total) is in the works; until it ships, give the node 300 GB or move it to a larger volume with `--data-dir`.
+**Why is `data/state/blobs` so large, and can I shrink it?** Mostly block history: every block since genesis (over 5 million), which the database keeps as separate files once a record is large. About half of it on a long-running node is dead space: the database (sled) frees an old copy of a record only through bookkeeping it loses when the node restarts at the wrong moment, and the file then stays on disk with nothing pointing at it. So `data/state` is about 170 GB on our longest-running nodes in December 2026 (a fresh install starts at about 115 GB) and grows by about 1.7 GB a day. Do not delete files there yourself: the database would be corrupt and the node would need `--reset-state`. A validator does not need the history: re-run the installer with `--prune` (Step 2) and the node ends at about 3 GB (it gathers dead space again at 1 to 2 GB a day; `sudo mersennet-compact` gives it back). A node that keeps every block (explorer, indexer, RPC) can drop the dead space with `--compact`: 130 GB became 76 GB in our test, with the node stopped for about 75 minutes on 8 vCPUs, and it needs free disk of about three quarters of `data/state`; afterwards the node rebuilds its transaction index in the background, so lookups of old transactions by hash answer again once that finishes (about 45 minutes for the whole chain). Both run `mersennet-compact`, which keeps the old copy until the node has started on the new one and confirmed its state root.
 
-**Can I run it without systemd, or on another distro / architecture?** Yes — download the bundle from [mersennet.com/downloads](https://mersennet.com/downloads/), extract it and run `./mersennet --config config.json --mode full --rpc` from a directory of your choice (data lands in `./data`, key in `./keys`). Non-x86-64 or glibc < 2.34 systems need a source build (below).
+**The log says `FORK beyond recovery` and the service stopped with exit code 6, or `journalctl -u mersennet-heal` shows a heal.** The network finalized a different block than the one your node holds, too far back for it to roll back on its own (shallower forks it now leaves by itself: it asks its peers for the finality evidence and rolls back, and when two blocks compete at a height nobody finalized, every node follows the same one). Rather than restart into the same state forever, the node exits with code 6 and `mersennet-heal` restores the latest snapshot (SHA-256 verified; your keys and identity are kept; on a pruned node it then rewrites the database down to its history) and starts it again. Nothing to do unless the heal fails: then run the installer with `--reset-state`.
+
+**Can I run it without systemd, or on another distro / architecture?** Yes: download the bundle from [mersennet.com/downloads](https://mersennet.com/downloads/), extract it and run `./mersennet --config config.json --mode full --rpc` from a directory of your choice (data lands in `./data`, key in `./keys`). Systems other than x86-64 and ARM64 (aarch64), or with glibc < 2.34, need a source build (below).
 
 ---
 
@@ -224,7 +240,7 @@ curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --reset-
 
 ### Manual install from the bundle
 
-Releases are signed. `SHA256SUMS.sig` is an ed25519 signature over `SHA256SUMS` by the Mersennet release key; the one-line installer pins this key and refuses to install if the signature does not verify (when `openssl` is missing it warns and falls back to the SHA-256 checksums alone — install `openssl` to keep the signature check). To check it yourself:
+Releases are signed. `SHA256SUMS.sig` is an ed25519 signature over `SHA256SUMS` by the Mersennet release key; the one-line installer pins this key and refuses to install if the signature does not verify (when `openssl` is missing it warns and falls back to the SHA-256 checksums alone; install `openssl` to keep the signature check). To check it yourself:
 
 ```bash
 curl -fsSLO https://mersennet.com/downloads/SHA256SUMS
@@ -233,11 +249,12 @@ printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' \
   'MCowBQYDK2VwAyEAGhjx5fsplcdLhVLXX9JEQLeajDFpUEmiylFXO0VoLBc=' > mersennet-release.pub
 openssl pkeyutl -verify -pubin -inkey mersennet-release.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
 #   -> Signature Verified Successfully
-curl -fsSLO "https://mersennet.com/downloads/$(awk 'NR==1{print $2}' SHA256SUMS)"
+ARCH=$(uname -m | sed 's/^amd64$/x86_64/; s/^arm64$/aarch64/')   # x86_64 or aarch64
+curl -fsSLO "https://mersennet.com/downloads/$(awk -v a="$ARCH" '$2 ~ ("^mersennet-node-linux-" a "-[0-9a-f]+[.]tar[.]gz$") {print $2; exit}' SHA256SUMS)"
 sha256sum -c SHA256SUMS --ignore-missing          # must print: ... OK
-tar xzf mersennet-node-linux-x86_64-*.tar.gz && cd mersennet-node-linux-x86_64-*/
+tar xzf mersennet-node-linux-$ARCH-*.tar.gz && cd mersennet-node-linux-$ARCH-*/
 sha256sum -c SHA256SUMS                            # verifies every file in the bundle
-sudo bash install.sh [--data-dir DIR] [--rpc-public] [--from-genesis] [--reset-state] [--operator 0xWALLET]
+sudo bash install.sh [--data-dir DIR] [--rpc-public] [--from-genesis] [--reset-state] [--operator 0xWALLET] [--prune | --prune=N | --no-prune] [--compact]
 ```
 
 The bundle's `install.sh` performs the same snapshot bootstrap as the one-liner. The snapshot manifest is `http://46.225.30.187:8088/latest.json` (served from the public node over plain HTTP because Cloudflare limits proxied downloads to 100 MB; the tarball's SHA-256 is in the manifest and is checked before extraction).
@@ -247,10 +264,10 @@ The bundle README lists the binary's sha256; it matches `sha256sum /opt/mersenne
 ### Build from source
 
 :::note[Source code]
-The node source (`mersennet/mersennet`) is being published under the Business Source License 1.1: read it, audit it, build it and run it as a Mersennet node freely; other networks need a commercial license (licensing@mersennet.com). Until the repository is public, use the signed release bundle below — it is the same build the fleet runs.
+The node source ([`mersennet/mersennet`](https://github.com/mersennet/mersennet)) is published under the Business Source License 1.1: read it, audit it, build it and run it as a Mersennet node freely; other networks need a commercial license (licensing@mersennet.com). Each release is tagged `build-<sha>`; a release that carries a protocol switch is tagged once its switch has passed, so until then use its signed bundle (x86-64 and ARM64), the same build the fleet runs.
 :::
 
-Available once the repository is published (until then Linux x86-64 with glibc ≥ 2.34 — the release bundle — is the only supported path). Requires Rust 1.88+ (edition 2024), `build-essential`, `pkg-config`, `libssl-dev`, Git:
+Build a release tag from the public repository (`build-<sha>`; a release with a protocol switch is tagged once the switch has passed). The signed bundles (Linux x86-64 and ARM64, glibc ≥ 2.34) need no build. Requires Rust 1.88+ (edition 2024), `build-essential`, `pkg-config`, `libssl-dev`, Git:
 
 ```bash
 sudo apt update && sudo apt install -y build-essential pkg-config libssl-dev git
@@ -308,7 +325,7 @@ Mersennet uses a JSON configuration file. The canonical testnet file covers ever
 }
 ```
 
-Relative paths resolve against the node's working directory. The RPC defaults to loopback — bind `0.0.0.0` only if you intend to serve the endpoint publicly (put a TLS-terminating reverse proxy such as Caddy or nginx in front).
+Relative paths resolve against the node's working directory. The RPC defaults to loopback: bind `0.0.0.0` only if you intend to serve the endpoint publicly (put a TLS-terminating reverse proxy such as Caddy or nginx in front).
 
 ### Full Configuration Reference
 
@@ -321,8 +338,9 @@ Relative paths resolve against the node's working directory. The RPC defaults to
 | `gas_limit_per_block` | `u64` | `30000000` | Maximum gas per block (30M) |
 | `fee_elasticity_multiplier` | `u64` | `2` | EIP-1559 elasticity (target = limit / multiplier) |
 | `fee_max_change_denominator` | `u64` | `8` | Max base fee change per block (1/8 = 12.5%) |
-| `storage_backend` | `string` | `"sled"` | **Keep `"sled"` on the public testnet.** The published snapshots are sled-format: a node switched to `"redb"` ignores the restored snapshot and replays the chain from genesis (hours), and on release `f67d812` the redb backend has no interrupted-commit guard, so a hard kill mid-block can leave it wedged (`persisted_height=N`, then `FORK DETECTED` at `N+1` on every restart — fixed in the next release, which also self-heals that state). `"memory"` is for tests. |
-| `resume_root_check` | `string` | `"warn"` | At startup the restored state's root is compared with the head block's: `"warn"` logs `RESTORED STATE ROOT MISMATCH` and continues; `"fatal"` exits (code 5) so the node is never run on state that does not match the chain — the fix is `--reset-state`. The canonical testnet config is authoritative (currently `"warn"`; the flip to `"fatal"` is a scheduled ops step); builds up to `e6eb772` ignore the setting and keep warning |
+| `storage_backend` | `string` | `"sled"` | **Keep `"sled"` on the public testnet.** The published snapshots are sled-format: a node switched to `"redb"` ignores the restored snapshot and replays the chain from genesis (hours), and on release `f67d812` the redb backend has no interrupted-commit guard, so a hard kill mid-block can leave it wedged (`persisted_height=N`, then `FORK DETECTED` at `N+1` on every restart; fixed in the next release, which also self-heals that state). `"memory"` is for tests. |
+| `prune_keep_blocks` | `u64` | `0` | History pruning, node-local: keep only the most recent N blocks (at least 10,000) and delete older ones as new blocks arrive; `0` keeps everything (archive). The installer sets it with `--prune` (100,000), rewrites the database down to that history the first time (`mersennet-compact`), and keeps the setting across upgrades. Below its floor the node answers blocks, transactions and receipts with `null`, refuses `eth_getLogs` ranges with "history pruned", and tells syncing peers it does not hold them so they ask another node. |
+| `resume_root_check` | `string` | `"warn"` | At startup the restored state's root is compared with the head block's: `"warn"` logs `RESTORED STATE ROOT MISMATCH` and continues; `"fatal"` exits (code 5) so the node is never run on state that does not match the chain (the fix is `--reset-state`). The canonical testnet config is authoritative (currently `"warn"`; the flip to `"fatal"` is a scheduled ops step); builds up to `e6eb772` ignore the setting and keep warning |
 
 #### `mempool`: Transaction Pool
 
@@ -340,7 +358,7 @@ Relative paths resolve against the node's working directory. The RPC defaults to
 | `peer_store_path` | `string` | `"state/peers.json"` | Path to persistent peer list |
 | `listen` | `string` | `"0.0.0.0:30303"` | P2P listen address |
 | `peers` | `string[]` | `[]` | Seed peers for bootstrap |
-| `block_time_ms` | `u64` | `1000` | Block production interval (ms). Code default is 1000; the public testnet runs 2000 (~2s blocks) — match the network you join |
+| `block_time_ms` | `u64` | `1000` | Block production interval (ms). Code default is 1000; the public testnet runs 2000 (~2s blocks): match the network you join |
 | `operator_address` | `string` | none | Your wallet; the node signs it into its identity attestation (verified node runner, validator registration). Set by `--operator` |
 | `compact_wire_height` | `u64` | `0` (testnet config: `1440000`) | Height from which gossip payloads are sent base64-encoded (~2.8× fewer bytes). Every build since 2026-09-15 decodes both forms |
 | `noise_enabled` | `bool` | `false` | Reserved: the Noise transport is not wired into UDP gossip yet, so this only changes a startup log line. Blocks, transactions and votes are authenticated by signature, not encrypted in transit. |
@@ -377,7 +395,7 @@ Node-local (not consensus). A node whose head stops advancing while the network 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `double_sign_bps` | `u64` | `500` | Double-sign penalty (5%) |
-| `timeout_bps` | `u64` | `100` | Timeout penalty (1%) — only from precommit-timeout evidence; downtime on the testnet is handled by epoch jailing, not slashing |
+| `timeout_bps` | `u64` | `100` | Timeout penalty (1%), only from precommit-timeout evidence; downtime on the testnet is handled by epoch jailing, not slashing |
 | `escalation_step_bps` | `u64` | `25` | Penalty increase per offense (0.25%) |
 | `escalation_max_bps` | `u64` | `1000` | Maximum penalty cap (10%) |
 | `round_timeout_ms` | `u64` | `500` | Consensus round timeout (ms) |
@@ -385,7 +403,7 @@ Node-local (not consensus). A node whose head stops advancing while the network 
 
 #### `validator_set`: Open Validator Set
 
-Consensus-critical — identical on every node; the installer refreshes it from the canonical config on upgrade. Details on [Become a Validator](/validators/become-a-validator/).
+Consensus-critical: identical on every node; the installer refreshes it from the canonical config on upgrade. Details on [Become a Validator](/validators/become-a-validator/).
 
 | Parameter | Type | Testnet value | Description |
 |-----------|------|---------------|-------------|
@@ -417,7 +435,7 @@ Consensus-critical — identical on every node; the installer refreshes it from 
 | `initial_margin_bps` | `u64` | `0` | Initial margin requirement (bps) before the settlement switch |
 | `maintenance_margin_bps` | `u64` | `0` | Maintenance margin (bps) before the settlement switch |
 | `agent_delegation_height` | `u64` | `0` | Testnet: `1569600`. Agent keys (`setAgent` / `revokeAgent`) from this height |
-| `price_scale_height` / `price_rescales` | `u64` / `[[market, scale]]` | `0` / `[]` | Testnet: `1569600`, `[[1,100],[4,100],[5,100]]` — MRSN, SOL and ARB rescaled to `priceScale` 100 ($0.01 ticks) in place |
+| `price_scale_height` / `price_rescales` | `u64` / `[[market, scale]]` | `0` / `[]` | Testnet: `1569600`, `[[1,100],[4,100],[5,100]]`: MRSN, SOL and ARB rescaled to `priceScale` 100 ($0.01 ticks) in place |
 | `frame_caller_height` | `u64` | `0` | Testnet: `1605600`. Precompiles authorise the calling frame (`msg.sender`) from this height |
 | `settlement_height` | `u64` | `0` | Testnet: `1605600`. One collateral unit = one MRSN, PnL settlement, margin enforcement and keeper liquidations from this height |
 | `settlement_initial_margin_bps` / `settlement_maintenance_margin_bps` | `u64` | `1000` / `500` | Margins that apply from `settlement_height` (10% / 5%) |
@@ -444,7 +462,7 @@ Check the [Network Information](/getting-started/network-info/) page for current
 
 Genesis is not a separate file: it is the `genesis` section of your `config.json`, defining initial accounts, validators, CLOB markets, and collateral assets. Every node derives the identical genesis state from it, which is why the section must be byte-for-byte compatible across the network.
 
-- **Testnet (chain ID 131071)**: use the `config.json` from the [release bundle](https://mersennet.com/downloads/) (or `networks/testnet/config.json` in the repository) — never edit its `genesis`, `engine.chain_id`, or `token_economics` sections.
+- **Testnet (chain ID 131071)**: use the `config.json` from the [release bundle](https://mersennet.com/downloads/) (or `networks/testnet/config.json` in the repository); never edit its `genesis`, `engine.chain_id`, or `token_economics` sections.
 - **Mainnet (chain ID 8191)**: `mainnet/genesis.json` in the repository holds the canonical parameters (published with the source; not yet launched).
 
 ## Node Modes
@@ -453,9 +471,9 @@ The `--mode` flag accepts `full`, `validator`, or `devnet`:
 
 | Mode | Behavior |
 |------|----------|
-| `full` | Follows the chain, serves RPC/WS, relays transactions — and proposes and votes whenever this node's identity is in the active validator set. **Use this for the public testnet**, as the installer does. |
-| `validator` | Identical to `full` (kept for the fleet's service units): there is no separate validator mode since the open validator set — registering your identity is what turns a node into a validator. |
-| `devnet` | Local single-node demo chain. This is the default when `--mode` is omitted or misspelt — always pass `--mode full` explicitly for real deployments. |
+| `full` | Follows the chain, serves RPC/WS, relays transactions, and proposes and votes whenever this node's identity is in the active validator set. **Use this for the public testnet**, as the installer does. |
+| `validator` | Identical to `full` (kept for the fleet's service units): there is no separate validator mode since the open validator set: registering your identity is what turns a node into a validator. |
+| `devnet` | Local single-node demo chain. This is the default when `--mode` is omitted or misspelt: always pass `--mode full` explicitly for real deployments. |
 
 ```bash
 # Full node (RPC enabled)
@@ -557,7 +575,7 @@ sudo journalctl -u mersennet -f
 Control verbosity via the `RUST_LOG` environment variable:
 
 ```bash
-# Default — info level
+# Default: info level
 Environment="RUST_LOG=info"
 
 # Debug networking issues
@@ -566,7 +584,7 @@ Environment="RUST_LOG=info,mersennet_network=debug"
 # Trace EVM execution (very verbose)
 Environment="RUST_LOG=info,mersennet::engine=trace"
 
-# Quiet mode — warnings and errors only
+# Quiet mode: warnings and errors only
 Environment="RUST_LOG=warn"
 ```
 
@@ -590,11 +608,11 @@ Understanding node log messages helps diagnose issues quickly.
 | Log Message | Meaning | Action |
 |------------|---------|--------|
 | `RESTORED STATE ROOT MISMATCH` | The restored state does not match the head block | Re-run the installer with `--reset-state`, unless you just did on `8c497bb`: then the head block's producer has not reset yet (see *Troubleshooting*), nothing to do |
-| `imported-block local state-root recompute differs from canonical` | A block's producer computed a different state root than your node | Nothing, while some validators have not reset since the 30 Sep release |
+| `imported-block local state-root recompute differs from canonical` | A block's producer computed a different state root than your node | Nothing, while some validators have not reset since the 30 Sep 2026 release |
 | `slashing evidence detected kind=double_sign …` | A validator signed two blocks at one height | Nothing to do on a full node; the equivocating validator is slashed |
 | `liveness watchdog: head stalled … exiting` | Head unchanged for 5 min while the network is ≥ 60 blocks ahead | The service restarts and re-syncs itself; if it repeats, send `journalctl -u mersennet -n 300` via the feedback form |
 | `head not advancing, but no evidence the network is ahead` | Either the whole network is paused or this node has no peers and no reference RPC | Check `Peers` in `mersennet-check` and the explorer |
-| `head has not advanced while the network moved on — exiting` | The watchdog restarted the node (`systemctl show mersennet -p NRestarts`) | Nothing, unless it repeats — then send the log through the feedback form |
+| `head has not advanced while the network moved on` | The watchdog restarted the node (`systemctl show mersennet -p NRestarts`) | Nothing, unless it repeats; then send the log through the feedback form |
 
 ### Error Messages
 
@@ -752,7 +770,7 @@ rm -rf /var/lib/mersennet/data /var/lib/mersennet/keys
 cp -r "$BACKUP_DIR/data" "$BACKUP_DIR/keys" /var/lib/mersennet/
 chown -R mersennet:mersennet /var/lib/mersennet
 
-# Start the node — it will catch up from the restored height
+# Start the node: it will catch up from the restored height
 sudo systemctl start mersennet
 ```
 

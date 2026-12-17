@@ -3,7 +3,7 @@ title: "Go SDK"
 description: "The Mersennet Go SDK (github.com/mersennet/sdk-go): a typed client for JSON-RPC, the on-chain order book and grant-gated privacy reads."
 ---
 
-The Mersennet Go SDK (`github.com/mersennet/sdk-go`) provides a typed client for the JSON-RPC API, MersennetOrders (on-chain order book), and the privacy read side: grant-gated note scanning, portfolio reconstruction, and compliance attestations — the same read, reconstruction and attestation surface as the TypeScript SDK (cross-language digest test vectors pin compatibility). It has no WebSocket client, prover, migration or transaction-signing helpers yet; sign with go-ethereum as shown below.
+The Mersennet Go SDK (`github.com/mersennet/sdk-go`) provides a typed client for the JSON-RPC API, MersennetOrders (on-chain order book), and the privacy read side: grant-gated note scanning, portfolio reconstruction, and compliance attestations (the same read, reconstruction and attestation surface as the TypeScript SDK; cross-language digest test vectors pin compatibility). It has no WebSocket client, prover, migration or transaction-signing helpers yet; sign with go-ethereum as shown below.
 
 :::tip[Privacy / shielded features]
 This page covers the **transparent** surface (`eth_*` / `mersennet_*` / `mersennet_orders_*`). For the shielded-note workflow (viewing grants, note scanning, reconstruction, attestations), see **[Shielded SDK](/developers/privacy/shielded-sdk/)** and the runnable example in `examples/view-notes-end-to-end/` inside the SDK repository.
@@ -80,7 +80,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-// depositCollateral(uint256 amount), selector 0xbad4a01f — signed and submitted like placeOrder below
+// depositCollateral(uint256 amount), selector 0xbad4a01f; signed and submitted like placeOrder below
 // (`common` is github.com/ethereum/go-ethereum/common).
 calldata := append(common.FromHex("0xbad4a01f"), common.LeftPadBytes(units.Bytes(), 32)...)
 
@@ -182,8 +182,8 @@ fmt.Println("tx:", txHash) // the order is placed when this transaction mines
 
 | Method | Description |
 |--------|-------------|
-| `PlaceOrder(market, side, price, amount, tif, owner)` | **Deprecated** — returns `ErrSignedOrderRequired` unconditionally; submit a signed `placeOrder` precompile transaction via `SendRawTransaction` |
-| `CancelOrder(orderID)` | **Deprecated** — returns `ErrSignedOrderRequired` unconditionally; submit a signed `cancelOrder` precompile transaction via `SendRawTransaction` |
+| `PlaceOrder(market, side, price, amount, tif, owner)` | **Deprecated**: returns `ErrSignedOrderRequired` unconditionally; submit a signed `placeOrder` precompile transaction via `SendRawTransaction` |
+| `CancelOrder(orderID)` | **Deprecated**: returns `ErrSignedOrderRequired` unconditionally; submit a signed `cancelOrder` precompile transaction via `SendRawTransaction` |
 | `GetOrderBook(market)` | Full depth for a market |
 | `GetMarkets()` | Listed markets with tick/lot sizes and `PriceScale` (on-chain price = human × `PriceScale`) |
 | `GetProtocol()` | Every CLOB consensus switch and live parameter (`mersennet_orders_getProtocol`) as a map |
@@ -192,7 +192,7 @@ fmt.Println("tx:", txHash) // the order is placed when this transaction mines
 | `GetAgents(owner)` | Agent keys granted by `owner` and whether delegation is active (`mersennet_orders_getAgents`) |
 | `GetLiquidatable()` | Accounts below maintenance margin at the head (keeper feed; empty before the settlement switch) |
 | `mersennet.ToChainPrice(human, priceScale)` / `mersennet.ToHumanPrice(chain, priceScale)` | Package functions: human ↔ on-chain price for a market |
-| `AddMarket(base, quote, lot, tick)` | **Deprecated** — `mersennet_orders_addMarket` is disabled on every node; list a market with the `createMarket` precompile call (100 MRSN fee) |
+| `AddMarket(base, quote, lot, tick)` | **Deprecated**: `mersennet_orders_addMarket` is disabled on every node; list a market with the `createMarket` precompile call (100 MRSN fee) |
 
 There are no Go signing helpers yet: build the calldata, sign with go-ethereum, and submit via `SendRawTransaction`. The same applies to `setAgent(address agent, uint64 expiresAtBlock)` (selector `0xb845309c`), `revokeAgent(address agent)` (`0x7da6ac0d`) and the keeper call `liquidate(address account)` (`0x2f865568`).
 

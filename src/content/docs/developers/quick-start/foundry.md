@@ -159,5 +159,5 @@ cast send 0xRecipient --value 1ether --legacy \
 | `forge create` | ✅ | Use `--legacy --broadcast` (Foundry 1.x dry-runs without `--broadcast`) |
 | `cast call` | ✅ | Read-only |
 | `cast send` | ✅ | Use `--legacy` |
-| `eth_sendTransaction` | ❌ | Disabled — returns `-32601`; use `eth_sendRawTransaction` |
-| `eth_feeHistory` | ✅ | Supported (the `reward` array is empty — no priority tip) |
+| `eth_sendTransaction` | ❌ | Disabled: returns `-32601`; use `eth_sendRawTransaction` |
+| `eth_feeHistory` | ✅ | Supported (the `reward` array is empty: no priority tip) |

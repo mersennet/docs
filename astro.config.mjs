@@ -63,6 +63,7 @@ export default defineConfig({
         {
           label: 'Developers',
           items: [
+            { slug: 'developers/integrate' },
             {
               label: 'Quick Start',
               items: [

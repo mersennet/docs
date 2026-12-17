@@ -3,7 +3,7 @@ title: "JSON-RPC Overview"
 description: "The Mersennet JSON-RPC API: endpoints, WebSocket subscriptions, rate limits, errors and how it differs from Ethereum JSON-RPC."
 ---
 
-Mersennet exposes a JSON-RPC API compatible with the Ethereum JSON-RPC specification, plus Mersennet–specific extensions. Use it to query chain state, send transactions, and interact with smart contracts.
+Mersennet exposes a JSON-RPC API compatible with the Ethereum JSON-RPC specification, plus Mersennet-specific extensions. Use it to query chain state, send transactions, and interact with smart contracts.
 
 ## Endpoints
 
@@ -12,7 +12,7 @@ Mersennet exposes a JSON-RPC API compatible with the Ethereum JSON-RPC specifica
 | Testnet | `https://rpc.mersennet.com` | `wss://rpc.mersennet.com` |
 
 :::tip
-The public WebSocket endpoint `wss://rpc.mersennet.com` is enabled for `eth_subscribe` subscriptions (`newHeads`, `logs`, `newPendingTransactions`) and `mersennet_subscribe` topics (`MersennetOrdersTrades`, `MersennetOrdersBook`, `BatchAuctionResults`, `newShieldedRoot`, `newClearingPrice`, `newAuctionSettled`, `newStateProof`) — send regular JSON-RPC calls over HTTPS (any other method over WebSocket returns `-32601`). A node you run yourself needs `ws.enabled = true` in its config.
+The public WebSocket endpoint `wss://rpc.mersennet.com` is enabled for `eth_subscribe` subscriptions (`newHeads`, `logs`, `newPendingTransactions`) and `mersennet_subscribe` topics (`MersennetOrdersTrades`, `MersennetOrdersBook`, `BatchAuctionResults`, `newShieldedRoot`, `newClearingPrice`, `newAuctionSettled`, `newStateProof`); send regular JSON-RPC calls over HTTPS (any other method over WebSocket returns `-32601`). A node you run yourself needs `ws.enabled = true` in its config.
 :::
 
 ## Authentication
@@ -68,14 +68,14 @@ See [RPC Methods Reference](/developers/rpc/methods/) for full details.
 
 | Method | Description |
 |--------|-------------|
-| `mersennet_sendTransaction` | **Disabled** — returns `-32601`; sign locally and submit via `eth_sendRawTransaction` |
+| `mersennet_sendTransaction` | **Disabled**: returns `-32601`; sign locally and submit via `eth_sendRawTransaction` |
 | `mersennet_validators` | Current consensus set with voting stake |
 | `mersennet_validatorSet` | Open validator set: parameters, epoch, registrations and statuses |
 | `mersennet_nodeIdentity` | This node's identity, operator and registration proof (local RPC) |
 | `mersennet_peers` | Gossip peers of this node (address, first/last seen, heard) |
 | `mersennet_getDomainEvents` | Get domain events for a block range |
 | `mersennet_getCodeAttestation` / `mersennet_getCodeHash` | On-chain contract code-publication registry lookups |
-| `mersennet_orders_*` | MersennetOrders trading methods (submitOrder, cancelOrder, depositCollateral, getOrderBook, getOpenOrders). Writes route through consensus and return `{accepted, txHash}` (unsigned write RPCs are disabled on public endpoints — submit signed precompile transactions instead). |
+| `mersennet_orders_*` | MersennetOrders trading methods (submitOrder, cancelOrder, depositCollateral, getOrderBook, getOpenOrders). Writes route through consensus and return `{accepted, txHash}` (unsigned write RPCs are disabled on public endpoints; submit signed precompile transactions instead). |
 | `mersennet_bridge_*` | Disabled (error `-32601`): the EVM ⇄ CLOB message queues are consensus state and change only through block execution. No external asset bridge is live. |
 | **Shielded / ZK** | Shielded transfers & orders, SP1 state proofs, and selective-disclosure reads; mutations return `-32605` until the privacy hard fork activates, reads such as `mersennet_getShieldedBalance` and `mersennet_getLatestStateProof` work now. See the [Shielded JSON-RPC reference](/developers/privacy/shielded-rpc/) |
 | **WebSocket** | `eth_subscribe` and `mersennet_subscribe` push notifications (new heads, trades, shielded roots, state proofs) |
@@ -98,7 +98,7 @@ For deployment and sending transactions, you can use:
 
 - **Hardhat / Foundry / ethers.js** signing locally and submitting via `eth_sendRawTransaction`
 - **Remix** with MetaMask (injected provider)
-- **eth_sendRawTransaction** for all flows — sign locally with your tooling of choice; unlocked-account submission is not supported
+- **eth_sendRawTransaction** for all flows: sign locally with your tooling of choice; unlocked-account submission is not supported
 
 ## Error Handling
 

@@ -3,7 +3,7 @@ title: "Verifiable state: SP1 + Groth16 bridge"
 description: "Every block runs through the SP1 proof pipeline (development proofs today), with a Groth16 bridge designed to verify Mersennet state on Ethereum for trustless light clients."
 ---
 
-Privacy is only half of the design. The other half is **verifiability**: anyone should be able to confirm that Mersennet's state evolved correctly, from a succinct proof, without trusting a full node. Every block's state transition runs through the **SP1** proof pipeline. The testnet currently emits **development proofs** — deterministic hash commitments over the block program's outputs, not yet zero-knowledge proofs — while real SP1 zkVM proving is enabled by the `sp1` build feature. In the production design, proofs are verified on Ethereum through a **Groth16** bridge (the Ethereum verifier contract is not yet deployed).
+Privacy is only half of the design. The other half is **verifiability**: anyone should be able to confirm that Mersennet's state evolved correctly, from a succinct proof, without trusting a full node. Every block's state transition runs through the **SP1** proof pipeline. The testnet currently emits **development proofs** (deterministic hash commitments over the block program's outputs, not yet zero-knowledge proofs), while real SP1 zkVM proving is enabled by the `sp1` build feature. In the production design, proofs are verified on Ethereum through a **Groth16** bridge (the Ethereum verifier contract is not yet deployed).
 
 ## State transition proofs (SP1)
 
@@ -44,7 +44,7 @@ A stateless verifier is available as `mersennet_verifyStateProof`, and `mersenne
 
 ## The Ethereum bridge (Groth16)
 
-To anchor Mersennet on Ethereum, the design **wraps the SP1 proof into a Groth16 proof** and submits it to an on-chain verifier. This lets an Ethereum contract (and therefore any Ethereum-based light client) accept Mersennet state roots as soon as a valid proof is verified. The wrapping circuit and `Groth16Verifier.sol` exist in the contracts repo; **this path is not yet live** — no verifier is deployed on Ethereum today.
+To anchor Mersennet on Ethereum, the design **wraps the SP1 proof into a Groth16 proof** and submits it to an on-chain verifier. This lets an Ethereum contract (and therefore any Ethereum-based light client) accept Mersennet state roots as soon as a valid proof is verified. The wrapping circuit and `Groth16Verifier.sol` exist in the contracts repo; **this path is not yet live**: no verifier is deployed on Ethereum today.
 
 ```mermaid
 flowchart LR
@@ -71,9 +71,9 @@ Note: trustless verification requires `proverMode: "sp1"`. Development proofs ve
 
 ## Current Status on Testnet
 
-The testnet generates, gossips, and verifies a state proof for **every block** — this is live today, ahead of the privacy hard fork. Proof responses include a `proverMode` field:
+The testnet generates, gossips, and verifies a state proof for **every block**. This is live today, ahead of the privacy hard fork. Proof responses include a `proverMode` field:
 
-- `development` — the proof pipeline runs end-to-end with a fast development prover (what the testnet currently uses; the [explorer](https://explorer.mersennet.com/verify) labels these "Development proof")
-- `sp1` — real SP1 zkVM proving on dedicated prover hardware
+- `development`: the proof pipeline runs end-to-end with a fast development prover (what the testnet currently uses; the [explorer](https://explorer.mersennet.com/verify) labels these "Development proof")
+- `sp1`: real SP1 zkVM proving on dedicated prover hardware
 
 The proof format, roots, and verification flow are identical in both modes, so integrations built against development proofs carry over unchanged. See the [Shielded JSON-RPC reference](/developers/privacy/shielded-rpc/) for exact response shapes.

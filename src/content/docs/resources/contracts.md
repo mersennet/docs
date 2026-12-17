@@ -6,7 +6,7 @@ description: "Addresses of the contracts and precompiles deployed on the Mersenn
 Reference of contracts deployed on Mersennet testnet (Chain ID 131071). All addresses below are live on the current chain (redeployed August 2026 after the fresh-genesis reset; addresses are unchanged from the previous chain).
 
 :::caution[Testnet resets]
-Testnet state is only wiped at a re-genesis (last: August 2026); scheduled protocol upgrades keep state and addresses. After a re-genesis, contracts are redeployed and this page is updated — treat this page as the source of truth for addresses.
+Testnet state is only wiped at a re-genesis (last: August 2026); scheduled protocol upgrades keep state and addresses. After a re-genesis, contracts are redeployed and this page is updated. Treat this page as the source of truth for addresses.
 :::
 
 ## Native Precompiles
@@ -33,7 +33,7 @@ Testnet state is only wiped at a re-genesis (last: August 2026); scheduled proto
 | **MockDAI** | `0x27942c2cEE3e0e02377d01BFE6E74cefC9a9FD45` | Test DAI (18 decimals). |
 
 :::note[Testnet Token Faucet]
-Mock tokens include a public `faucet()` function — anyone can call it to mint 10,000 test tokens, no approval or whitelist required. The [Faucet](https://faucet.mersennet.com) can also send them to you with one click.
+Mock tokens include a public `faucet()` function: anyone can call it to mint 10,000 test tokens, no approval or whitelist required. The [Faucet](https://faucet.mersennet.com) can also send them to you with one click.
 :::
 
 ## Quick Reference (Copy-Paste)
@@ -50,7 +50,7 @@ MockDAI:              0x27942c2cEE3e0e02377d01BFE6E74cefC9a9FD45
 
 ## ABI Links
 
-- **Block Explorer**: [https://explorer.mersennet.com](https://explorer.mersennet.com) — search by address and view contract details.
+- **Block Explorer**: [https://explorer.mersennet.com](https://explorer.mersennet.com): search by address and view contract details.
 - **Source Code**: the contract sources ship with the node repository (Business Source License 1.1, publishing shortly); verified ABIs are on the explorer's contract pages.
 - **Multicall3**: Standard [Multicall3](https://github.com/mds1/multicall3) ABI; compatible with wagmi/viem defaults.
 
@@ -89,4 +89,4 @@ interface IMersennetOrders {
 IMersennetOrders constant CLOB = IMersennetOrders(0x0000000000000000000000000000000000000100);
 ```
 
-EVM contracts compose atomically with the native order book — deposit, trade, and react to fills in a single transaction.
+EVM contracts compose atomically with the native order book: deposit, trade, and react to fills in a single transaction.

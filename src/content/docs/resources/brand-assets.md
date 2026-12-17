@@ -20,7 +20,7 @@ post templates are in the team's media kit; ask in the Telegram chat.
 
 ### Guidelines
 
-- The five bars are always **top-anchored and symmetric** (relative heights 68·30·46·30·68 at a bar width of 12 — use the SVG masters rather than redrawing). Never bottom-anchor them: that reads as an audio equalizer, not the M.
+- The five bars are always **top-anchored and symmetric** (relative heights 68·30·46·30·68 at a bar width of 12; use the SVG masters rather than redrawing). Never bottom-anchor them: that reads as an audio equalizer, not the M.
 - Use phosphor green `#7dff9b` on dark backgrounds and deep green `#0c8f43` on light backgrounds.
 - Maintain clear space around the mark equal to one bar width.
 - Do not stretch, rotate, re-space, or re-proportion the bars.
@@ -81,7 +81,7 @@ The **wordmark** is always JetBrains Mono Bold, all caps, with 0.14em tracking.
 - **Font:** JetBrains Mono
 - **Source:** [Google Fonts](https://fonts.google.com/specimen/JetBrains+Mono)
 - **Usage:** Code blocks, addresses, chain IDs, technical content
-- **Weights:** 400 (regular), 500 (medium), 700 (bold — wordmark)
+- **Weights:** 400 (regular), 500 (medium), 700 (bold, wordmark)
 
 ### CSS Variables
 
@@ -119,7 +119,7 @@ Green on dark backgrounds, deep green on light ones; white or black only where a
 When building dApps or documentation for Mersennet:
 
 1. Use **Phosphor Green (`#7dff9b`)** for primary actions, links, active states, and accent highlights on dark backgrounds (deep green `#0c8f43` on light ones).
-2. Keep surfaces flat — no gradients or shadows on brand elements.
+2. Keep surfaces flat: no gradients or shadows on brand elements.
 3. Use **Schibsted Grotesk** for UI text and **JetBrains Mono** for code, addresses, and technical content.
 4. Prefer black backgrounds (`#000` base) for a consistent Mersennet look.
 5. Import fonts via Google Fonts:

@@ -48,7 +48,7 @@ export default config;
 ```
 
 :::note[Fee estimation on Mersennet]
-Mersennet uses standard JSON-RPC, including `eth_feeHistory` — its `reward` array is empty, since there is no priority tip. If you encounter issues with gas estimation, you may need to adjust `timeout` in the network config or pin a fixed `gasPrice`. Deployment works with locally signed transactions via `eth_sendRawTransaction` (the Hardhat default).
+Mersennet uses standard JSON-RPC, including `eth_feeHistory` (its `reward` array is empty, since there is no priority tip). If you encounter issues with gas estimation, you may need to adjust `timeout` in the network config or pin a fixed `gasPrice`. Deployment works with locally signed transactions via `eth_sendRawTransaction` (the Hardhat default).
 :::
 
 ## Sample ERC-20 Contract

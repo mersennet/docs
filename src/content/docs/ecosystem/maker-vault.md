@@ -3,7 +3,7 @@ title: Maker Vault
 description: Pool MRSN behind the market maker on the on-chain order book. Shares track the vault's net asset value; deposits earn LP points.
 ---
 
-The Maker Vault is an on-chain strategy vault on the Mersennet testnet: depositors pool native MRSN, the vault holds it as collateral on the order-book precompile, and a manager-approved **agent key** quotes both sides of the book on the vault's behalf. Shares track the vault's net asset value (NAV), so market-making PnL — positive or negative — accrues to depositors.
+The Maker Vault is an on-chain strategy vault on the Mersennet testnet: depositors pool native MRSN, the vault holds it as collateral on the order-book precompile, and a manager-approved **agent key** quotes both sides of the book on the vault's behalf. Shares track the vault's net asset value (NAV), so market-making PnL, positive or negative, accrues to depositors.
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@ The Maker Vault is an on-chain strategy vault on the Mersennet testnet: deposito
 | Share token | `mvMRSN` (18 decimals, non-transferable accounting inside the vault) |
 | Asset | native MRSN |
 | Minimum deposit | 1 MRSN |
-| Deposits opened | block 1,605,600 — the settlement / frame-caller upgrade of 20 Sep 2026 (activation record on the [upgrades page](https://explorer.mersennet.com/upgrades)) |
+| Deposits opened | block 1,605,600: the settlement / frame-caller upgrade of 20 Sep 2026 (activation record on the [upgrades page](https://explorer.mersennet.com/upgrades)) |
 | LP points | 0.1 point per MRSN per day while deposited ([Points](https://trade.mersennet.com/points)) |
 | UI | [trade.mersennet.com/vault](https://trade.mersennet.com/vault) |
 
@@ -22,8 +22,8 @@ Before that height the precompiles authorised the *transaction origin*, so a con
 ## How it works
 
 1. **Deposit.** `deposit()` with MRSN as the call value mints shares at the current share price (`nav / totalShares`; 1 share = 1 MRSN when the vault is empty). The terminal's vault page does this for you.
-2. **Quote.** The manager pushes free MRSN onto the precompile as collateral (`pushCollateral`) and grants a bot an agent key (`setAgent(agent, expiresAtBlock)`, revocable at any time). The agent places and cancels orders **as the vault**; it can never deposit, withdraw or move collateral. The manager keeps a reserve of the vault's assets free (10% on the testnet) so withdrawals do not have to wait for positions to close. The order book enforces a 10% initial margin against the vault's collateral, and the agent sizes its quotes to that collateral — so deposits translate directly into book depth, and the vault can never be quoted beyond what it holds.
-3. **Withdraw.** `withdraw(shares)` burns shares and pays `shares × nav / totalShares` in MRSN, from the free balance first and then from precompile collateral that is not backing an open position. If more collateral is in use than the withdrawal needs, the call reverts with `collateral in use` — try again shortly or with a smaller amount.
+2. **Quote.** The manager pushes free MRSN onto the precompile as collateral (`pushCollateral`) and grants a bot an agent key (`setAgent(agent, expiresAtBlock)`, revocable at any time). The agent places and cancels orders **as the vault**; it can never deposit, withdraw or move collateral. The manager keeps a reserve of the vault's assets free (10% on the testnet) so withdrawals do not have to wait for positions to close. The order book enforces a 10% initial margin against the vault's collateral, and the agent sizes its quotes to that collateral, so deposits translate directly into book depth, and the vault can never be quoted beyond what it holds.
+3. **Withdraw.** `withdraw(shares)` burns shares and pays `shares × nav / totalShares` in MRSN, from the free balance first and then from precompile collateral that is not backing an open position. If more collateral is in use than the withdrawal needs, the call reverts with `collateral in use`: try again shortly or with a smaller amount.
 
 NAV = free MRSN in the contract + collateral on the precompile + unrealized PnL of open positions marked at the order-book mid. Every figure the contract exposes is in wei.
 

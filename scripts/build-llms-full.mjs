@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { globSync } from 'glob';
 
 const files = globSync('src/content/docs/**/*.{md,mdx}').sort();
-let out = '# Mersennet Documentation — full content\n\n';
+let out = '# Mersennet Documentation, full content\n\n';
 for (const f of files) {
   const raw = readFileSync(f, 'utf8');
   const slug = f.replace('src/content/docs/', '/').replace(/\.(md|mdx)$/, '/').replace('/index/', '/');

@@ -15,7 +15,7 @@ This guide walks you through deploying and interacting with an NFT collection on
 
 ## Full Solidity Contract
 
-Here is a minimal ERC-721-style contract for learning — metadata, minting and transfers, plus the receiver check on `safeTransferFrom`. It is not fully EIP-721 compliant (no ERC-165 `supportsInterface`, no `getApproved` / `isApprovedForAll`), so marketplaces and wallets that detect ERC-721 via ERC-165 will not recognise it; use OpenZeppelin's `ERC721` for anything beyond a tutorial:
+Here is a minimal ERC-721-style contract for learning: metadata, minting and transfers, plus the receiver check on `safeTransferFrom`. It is not fully EIP-721 compliant (no ERC-165 `supportsInterface`, no `getApproved` / `isApprovedForAll`), so marketplaces and wallets that detect ERC-721 via ERC-165 will not recognise it; use OpenZeppelin's `ERC721` for anything beyond a tutorial:
 
 ```solidity
 // SPDX-License-Identifier: MIT
