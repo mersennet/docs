@@ -39,7 +39,7 @@ The TypeScript SDK exposes the migration surface as typed functions:
 | `defaultNoteCommitment` | Deterministic placeholder hasher for tests. Production wallets must inject the chain's Poseidon note-commitment hasher. |
 
 :::caution[Derivation is still a placeholder]
-The SDK's `planMigration` / `confirmMigration` derive the note randomness with a `sha256` placeholder; the chain's migration tool derives it as `keccak256("MersennetChain-MigrationRho" ‖ EOA ‖ height)` reduced into the field, with a Poseidon commitment. Until the SDK mirrors that (it will before the fork), the planned note cannot predict or confirm the chain-minted one; treat these helpers as the API shape, not the final math.
+The SDK's `planMigration` / `confirmMigration` use a placeholder derivation today, and the migration tool is not final either. Both get one shared derivation, reviewed with the privacy work, before the fork; until then the planned note cannot predict or confirm the migrated one, so treat these helpers as the API shape, not the final math.
 :::
 
 ```ts
