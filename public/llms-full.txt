@@ -7156,7 +7156,7 @@ source: https://docs.mersennet.com/privacy/migration/
 Migration happens at the privacy hard fork, which has not yet activated on the public testnet. The SDK helpers below let wallets prepare for it today; shielded mutation methods currently return error `-32605`.
 :::
 
-At the privacy hard fork, the chain **automatically** snapshots every transparent EOA balance at the activation height and mints one shielded note per account for its owner. You do not submit a transaction to migrate: the migration is engine-driven and deterministic. The SDK migration helpers exist so wallets can *preview* the note the fork will mint (`planMigration`) and *confirm* afterwards that the minted note landed on chain (`confirmMigration`).
+At the privacy hard fork, a deterministic migration tool converts a snapshot of the pre-fork state into the starting state of the shielded chain, with one shielded note per account that holds a transparent balance. The tool runs offline (`migrate-genesis` in the node repository), and every validator loads the same resulting starting state, so all of them begin from the same note tree. You do not submit a transaction to migrate. The SDK migration helpers exist so wallets can *preview* the note the migration will create (`planMigration`) and *confirm* afterwards that the note is on chain (`confirmMigration`).
 
 Voluntary shielding of *new* funds after the fork is a separate operation, done with `mersennet_submitShield`.
 
@@ -7165,14 +7165,14 @@ Voluntary shielding of *new* funds after the fork is a separate operation, done 
 ```mermaid
 flowchart TD
   Plan["planMigration(...) (pre-fork preview)"] --> Review["Wallet shows the plan: amount, derived note, commitment"]
-  Review --> Fork["Privacy hard fork: chain mints one shielded note per account automatically"]
+  Review --> Fork["Privacy hard fork: validators start from the migrated state, one shielded note per account"]
   Fork --> Confirm["confirmMigration(...) (post-fork check)"]
   Confirm --> Verify["Verify on-chain commitment matches the derived note"]
   Verify --> Done["Funds now shielded"]
 ```
 
 1. **Plan (pre-fork)**: `planMigration` computes the migration note the fork will mint for each account, including its derived randomness and the expected note commitment, so the UI can show the user exactly what they will receive.
-2. **Fork**: at the activation height the chain snapshots transparent balances and mints the planned notes automatically. No user transaction is required.
+2. **Fork**: the migration tool converts a snapshot of transparent balances into the notes offline, and every validator starts the shielded chain from that same result at the activation height. No user transaction is required.
 3. **Confirm (post-fork)**: `confirmMigration` checks that the on-chain commitments match the planned notes, giving the wallet a deterministic success/failure signal.
 
 ## SDK helpers
@@ -7199,7 +7199,7 @@ const plan = planMigration(accounts); // accounts: MigrationNoteParams[]
 // plan.notes → derived notes + expected commitments
 // plan.totalsByAsset → per-asset totals for user review
 
-// 2. The hard fork mints the notes automatically at the activation height.
+// 2. At the fork, validators load the migrated starting state that holds these notes.
 
 // 3. Post-fork: confirm the result deterministically against the scanned notes
 const result = confirmMigration(accounts, scannedNotes);
@@ -7313,7 +7313,7 @@ On a transparent chain, anyone can read your balances, positions, and order flow
 - **[Shielded accounts](/privacy/shielded-accounts/)**: balances, transfers, positions, and order flow are concealed using notes, commitments, and nullifiers.
 - **[Risk checks in zero knowledge](/privacy/zk-risk-checks/)**: leverage without open liquidations, where solvency and margin are proven with ZK proofs instead of public liquidation auctions.
 - **[Selective disclosure](/privacy/selective-disclosure/)**: grant a scoped viewing key to an auditor, exchange, or counterparty and reveal exactly what you choose.
-- **[Verifiable state](/privacy/state-proofs/)**: every block's state transition runs through the SP1 proof pipeline. The testnet currently emits **development proofs** (deterministic hash commitments over the block program's outputs, not yet zero-knowledge proofs); real SP1 zkVM proving is enabled by the `sp1` build feature. A Groth16 bridge is designed to verify Mersennet state on Ethereum for trustless light clients.
+- **[Verifiable state](/privacy/state-proofs/)**: every block's shielded pool transition (note commitment root and nullifier root; the pool is empty until the privacy hard fork) runs through the SP1 proof pipeline, while balances and the order book are secured by validator finality. The testnet currently emits **development proofs** (deterministic hash commitments over the block program's outputs, not yet zero-knowledge proofs); real SP1 zkVM proving is enabled by the `sp1` build feature. A Groth16 bridge is designed to verify Mersennet state on Ethereum for trustless light clients.
 
 ## How it fits together
 
@@ -7472,13 +7472,13 @@ source: https://docs.mersennet.com/privacy/state-proofs/
 ---
 
 
-Privacy is only half of the design. The other half is **verifiability**: anyone should be able to confirm that Mersennet's state evolved correctly, from a succinct proof, without trusting a full node. Every block's state transition runs through the **SP1** proof pipeline. The testnet currently emits **development proofs** (deterministic hash commitments over the block program's outputs, not yet zero-knowledge proofs), while real SP1 zkVM proving is enabled by the `sp1` build feature. In the production design, proofs are verified on Ethereum through a **Groth16** bridge (the Ethereum verifier contract is not yet deployed).
+Privacy is only half of the design. The other half is **verifiability**: anyone should be able to confirm that Mersennet's state evolved correctly, from a succinct proof, without trusting a full node. Today the proof covers the **shielded pool**: for every block, the transition of the pool's note commitment root and nullifier root runs through the **SP1** proof pipeline. The pool is empty until the privacy hard fork; transparent balances and the order book are secured by validator finality (votes from more than 2/3 of stake), not by this proof. The testnet currently emits **development proofs** (deterministic hash commitments over the block program's outputs, not yet zero-knowledge proofs); the `sp1` build feature hands proving and verification to external SP1 prover programs, named by `MERSENNET_SP1_PROVE_ADAPTER` and `MERSENNET_SP1_VERIFY_ADAPTER`. In the production design, proofs are verified on Ethereum through a **Groth16** bridge (the Ethereum verifier contract is not yet deployed).
 
 ## State transition proofs (SP1)
 
 For each block, a prover runs the Mersennet state-transition program inside [SP1](https://docs.succinct.xyz) (a RISC-V zkVM) and produces a proof that:
 
-- The previous state root transitions to the new state root under the block's transactions.
+- The shielded pool's previous note commitment root transitions to the new one under the block's shielded transactions (today transfers, shields, unshields and liquidation executions; shielded orders and liquidation claims do not enter the proof yet).
 - The previous nullifier root transitions to the new nullifier root (no double-spends).
 - The market state hash and block hash are consistent.
 
@@ -7507,13 +7507,13 @@ curl -s https://rpc.mersennet.com \
 }
 ```
 
-Note that `proofType` is `"SP1"` in both modes; `proverMode` is the authoritative field distinguishing real SP1 proofs from development ones.
+`prevStateRoot` and `newStateRoot` are the shielded pool's note commitment roots, not the block header's state root; until the privacy hard fork they stay the same from block to block. Note that `proofType` is `"SP1"` in both modes; `proverMode` is the authoritative field distinguishing real SP1 proofs from development ones.
 
 A stateless verifier is available as `mersennet_verifyStateProof`, and `mersennet_getStateProof` fetches the proof for a block still inside the node's recent window (about 2,048 blocks on the public RPC; older heights return `proof: null`).
 
 ## The Ethereum bridge (Groth16)
 
-To anchor Mersennet on Ethereum, the design **wraps the SP1 proof into a Groth16 proof** and submits it to an on-chain verifier. This lets an Ethereum contract (and therefore any Ethereum-based light client) accept Mersennet state roots as soon as a valid proof is verified. The wrapping circuit and `Groth16Verifier.sol` exist in the contracts repo; **this path is not yet live**: no verifier is deployed on Ethereum today.
+To anchor Mersennet on Ethereum, the design **wraps the SP1 proof into a Groth16 proof** and submits it to an on-chain verifier. This lets an Ethereum contract (and therefore any Ethereum-based light client) accept Mersennet state roots as soon as a valid proof is verified. `Groth16Verifier.sol` is in the contracts repo and ships without a verifying key (it is set once the wrapping circuit is final); the wrapping helper is in the node repo (`programs/state-transition-wrap`). **This path is not yet live**: no verifier is deployed on Ethereum today.
 
 ```mermaid
 flowchart LR
@@ -7532,7 +7532,7 @@ A light client does not need to re-execute Mersennet or trust a specific RPC pro
 
 1. Obtain the latest state proof (`mersennet_getLatestStateProof`).
 2. Verify it (`mersennet_verifyStateProof` today, or via the Ethereum Groth16 verifier once deployed).
-3. Trust the resulting state root.
+3. Trust the resulting shielded pool roots.
 
 This is the foundation for trustless bridges, cross-chain messaging, and independent verification of the chain's privacy invariants.
 
@@ -7540,7 +7540,7 @@ Note: trustless verification requires `proverMode: "sp1"`. Development proofs ve
 
 ## Current Status on Testnet
 
-The testnet generates, gossips, and verifies a state proof for **every block**. This is live today, ahead of the privacy hard fork. Proof responses include a `proverMode` field:
+The testnet generates a state proof for **every block** and carries it with the block over gossip. Nodes do not verify these proofs when they import blocks: a proof is checked on request, with `mersennet_verifyStateProof`. The RPC serves proofs for about the last 2,000 blocks only. This is live today, ahead of the privacy hard fork. Proof responses include a `proverMode` field:
 
 - `development`: the proof pipeline runs end-to-end with a fast development prover (what the testnet currently uses; the [explorer](https://explorer.mersennet.com/verify) labels these "Development proof")
 - `sp1`: real SP1 zkVM proving on dedicated prover hardware
@@ -7595,7 +7595,7 @@ Because the target position is identified only inside the ZK proof and bids are 
 
 - **Solvency is enforced**: the margin proof is checked by the chain's configured verifier (see the [verifier status note](/privacy/shielded-accounts/); cryptographic soundness requires prover-enabled builds); an invalid position cannot be admitted.
 - **No double-spend**: liquidation settles the position's nullifier, the same primitive that protects [shielded accounts](/privacy/shielded-accounts/).
-- **Verifiable end to end**: the resulting state transition is captured in the block's [SP1 state proof](/privacy/state-proofs/).
+- **Verifiable end to end**: liquidation executions enter the block's [SP1 state proof](/privacy/state-proofs/) today, alongside shielded transfers, shields and unshields; shielded orders and liquidation claims do not enter it yet.
 
 See the [Shielded JSON-RPC reference](/developers/privacy/shielded-rpc/) for the exact liquidation and order payloads.
 
@@ -8240,8 +8240,8 @@ The validator set is **permissionless** since block **1,348,200** (Mon 14 Sep 20
 You need a running node with your wallet configured as operator. That is [Step 2 of Run a Node](/validators/run-a-node/#step-2--install-one-command) with `--operator 0xYOUR_WALLET`; the node is verified automatically within about ten minutes of being online.
 :::
 
-:::caution[Protocol upgrade at block 2,127,600 (Sat 3 Oct 2026, ~16:00 UTC): run the 30 Sep 2026 release before it]
-From that block the active set grows from **12 to 50** at the epoch boundary: every registered validator with the minimum self-stake produces blocks, still ranked by stake if more than 50 register. It is a consensus switch, so a validator on an older build forks off at that height. Upgrading is the install command again (`curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --operator 0xYOUR_WALLET`), then once more with `--reset-state` if you upgraded from a release before 30 Sep 2026 ([why](/resources/changelog/)); the staking page shows *upgrade required* next to your node until it runs the current release. The time is an estimate from the measured block time; the live one is on the explorer's [upgrades page](https://explorer.mersennet.com/upgrades). Earlier switches (19, 20 and 29 Sep 2026) are listed in [Network Info](/getting-started/network-info/#protocol-upgrades).
+:::caution[Run the current release]
+No protocol switch is pending. Run the current release, named in [latest.json](https://mersennet.com/downloads/latest.json) and on the [downloads page](https://mersennet.com/downloads/). Upgrading is the install command again (`curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --operator 0xYOUR_WALLET`); the staking page shows *upgrade required* next to your node until it runs the current release. A future switch is announced on the explorer's [upgrades page](https://explorer.mersennet.com/upgrades); past ones are listed in [Network Info](/getting-started/network-info/#protocol-upgrades).
 :::
 
 ## Parameters (testnet)
@@ -8250,15 +8250,15 @@ From that block the active set grows from **12 to 50** at the epoch boundary: ev
 |---|---|---|
 | Activation | block **1,348,200** (14 Sep 2026, 09:32 UTC) | Registration and epoch transitions start here. Before that the four genesis validators are the set. |
 | Minimum self-stake | **1,000 MRSN** | One faucet claim (1,000 + 1 MRSN for gas). Escrowed by the staking precompile when you register; the bond is taken from your balance after gas, so keep a little above the bond. |
-| Active set size | **12**, **50** from block **2,127,600** (Sat 3 Oct 2026, ~16:00 UTC) | Ranked by self-stake + delegated stake at each epoch boundary. The larger set is a consensus switch (`validator_set.max_validators_height`); validators need the 30 Sep 2026 release before that height. |
+| Active set size | up to **50** (12 before block 2,127,600, 3 Oct 2026) | Ranked by self-stake + delegated stake at each epoch boundary. The step from 12 to 50 was a consensus switch (`validator_set.max_validators_height`). |
 | Epoch | **1,800 blocks (~1 hour; ~63 min at the observed ~2.1 s)** | Boundaries at heights divisible by 1,800, so they drift off the clock hour; the next one is `nextEpochAt` in `mersennet_validatorSet` and on the staking page. |
 | Joining | register in one epoch → **active from the next** | A registration in epoch N is active from the first block of epoch N+1, at most ~63 minutes later. |
 | Benching | miss **3** leader slots in an epoch (and your misses are at least a tenth of what you proposed) | Since block **1,569,600** (Sat 19 Sep 2026, 19:23 UTC): you are taken out of the **leader rotation for the rest of the epoch**: you keep voting and your stake, and the network stops spending failover rounds on you. Cleared at the boundary, where the jail rule below judges the epoch. A live validator that drops a slot now and then is never benched: three misses out of forty proposed is 7.5%, below the tenth. |
-| Jailing | miss **>20%** of your leader slots in an epoch (judged only if you had **≥5** slots, or were benched) | You sit out the **following epoch**; eligible again after that. **No stake is lost.** From block **1,569,600** repeat offences escalate: consecutive jails last 1, 2, 4, 8, 16, then 24 epochs; one clean epoch as an active validator resets the count. |
+| Jailing | a **second bad epoch in a row**: an epoch is bad when you miss **>20%** of your leader slots (judged only if you had **≥5** slots, or were benched; being benched alone does not make it bad) | Since block **3,720,600** (10 Nov 2026) the first bad epoch is a warning (`lastEpochBad` in `mersennet_validatorSet`); after the second you sit out the **following epoch** and are eligible again after that. Epochs without leader slots (jailed, standby) do not break the run, so a bad first epoch back from a jail jails again. **No stake is lost.** From block **1,569,600** repeat offences escalate: consecutive jails last 1, 2, 4, 8, 16, then 24 epochs; one clean epoch as an active validator resets the count. |
 | Leaving | `unregisterValidator` → removed at the next epoch boundary | Self-stake unbonds for **7,200 blocks (~4 hours)**, then `withdrawUnbonded()` returns it. |
 | Key rotation | `rotateValidatorKey` with a proof from the new node key | Effective at the next epoch; delegations follow the validator. |
 | Commission | 0-100% in basis points, set at registration | Share of block rewards kept from delegators. |
-| Slashing | **only for equivocation** (voting for two blocks at one height), 5% | Downtime is never slashed on this testnet: it is jailed. |
+| Slashing | **never for downtime** | Missed slots lead to benching and jailing, never to a stake penalty. Penalties for equivocation (signing two different blocks at one height) are planned before mainnet. |
 | Rewards | block rewards accrue to the **operator wallet** from block **1,440,000** (16 Sep 2026) | Until then they accrued to the node identity (the node key). The switch is a consensus parameter (`validator_set.rewards_to_operator_height`); nothing to do on your side. |
 
 Unbonding of *delegated* stake also takes 7,200 blocks, so one number applies everywhere: about four hours.
@@ -8273,7 +8273,7 @@ Unbonding of *delegated* stake also takes 7,200 blocks, so one number applies ev
 | standby | more self-stake or delegations at a boundary | **active** |
 | active | outranked at a boundary | **standby** |
 | active | missed 3 leader slots, at least a tenth of what it proposed (since block 1,569,600) | **benched** for the rest of the epoch: still active, still voting, not in the leader rotation |
-| active | missed > 20% of ≥ 5 slots in the epoch (or was benched) | **jailed** (one epoch; 2, 4, 8… for consecutive offences since block 1,569,600) |
+| active | a second bad epoch in a row: missed > 20% of its slots (judged from 5 slots, or fewer if benched) | **jailed** (one epoch; 2, 4, 8, 16, then up to 24 epochs for consecutive jails since block 1,569,600) |
 | jailed | when the jail ends | **active** or **standby** by rank |
 | active / standby | `unregisterValidator` | **exiting** |
 | exiting | next epoch boundary | removed; self-stake unbonds 7,200 blocks |
@@ -8283,7 +8283,7 @@ Unbonding of *delegated* stake also takes 7,200 blocks, so one number applies ev
 | `pending` | yellow | Registered this epoch; eligible from the next boundary. |
 | `active` | green | In the consensus set: your node signs blocks when the schedule makes it leader and votes on every height. |
 | `standby` | grey | Eligible but ranked below the active set size. Add self-stake or attract delegations. |
-| `jailed` | red | Missed too many slots last epoch; excluded for this epoch, back automatically. |
+| `jailed` | red | Missed too many slots in two epochs in a row; excluded for one epoch (up to 24 for repeat jails), back automatically. |
 | `exiting` | grey | Leaving at the next boundary. |
 
 The active set is recomputed **deterministically from chain state** at every epoch boundary; every node derives the same set, so there is no coordinator.
@@ -8355,7 +8355,7 @@ The [explorer's Validators page](https://explorer.mersennet.com/validators) rend
 
 ## Running well
 
-- **Stay online.** A validator that is down costs everyone a failover round per missed slot (8 seconds since block 1,400,550; 19 s before), until it is benched after three misses (since block 1,569,600) and jailed at the epoch boundary. Your node starts proposing and voting by itself at the boundary where it becomes active; the log says `this node is in the active validator set: proposing blocks when leader`. Restart quickly after upgrades (`sudo systemctl restart mersennet` is graceful; the node finishes its in-flight block).
+- **Stay online.** A validator that is down costs everyone a failover round per missed slot (8 seconds since block 1,400,550; 19 s before), until it is benched after three misses (since block 1,569,600), and jailed at the end of a second bad epoch in a row. Your node starts proposing and voting by itself at the boundary where it becomes active; the log says `this node is in the active validator set: proposing blocks when leader`. Restart quickly after upgrades (`sudo systemctl restart mersennet` is graceful; the node finishes its in-flight block).
 - **Upgrade when `mersennet-check` or the staking page says so, and always before an announced switch height.** Re-running the installer keeps your keys, data and operator setting and refreshes the consensus sections of the config from the canonical one.
 - **If it wedges, it restarts itself.** Since the 16 Sep 2026 build the node exits when its head has not moved for five minutes while the network is 60+ blocks ahead, and systemd restarts it; the watchdog never fires on a network-wide halt (nothing is ahead).
 - **Back up `keys/node_key.json`.** It *is* your validator identity. If it leaks, rotate with `rotateValidatorKey` from a fresh node.
@@ -8384,16 +8384,16 @@ Running a validator requires 24/7 visibility into node health, consensus partici
 
 The network watches every registered validator and the nodes it can reach, and can message you on Telegram about yours. No software on your server: link your operator wallet once.
 
-1. Open the [staking page](https://trade.mersennet.com/staking) with the operator wallet connected. In the **Your node** card, click **Enable Telegram alerts**.
+1. Open the [staking page](https://trade.mersennet.com/staking) with the operator wallet connected. In the **Your node** card, find **Telegram alerts** and click **Enable**.
 2. Sign the message (a signature, not a transaction: nothing is sent on chain), then follow the `t.me/…?start=` link and press **Start** in the bot.
-3. The bot confirms the link and answers `/status` at any time with your validator's state, build and height. **Disable** in the same card unlinks it.
+3. The bot confirms the link and answers `/status` at any time with your validator's state, build and height. **Stop** in the same card unlinks it, and so does `/stop` in the chat.
 
 You are told when your validator:
 
 | Event | When |
 |---|---|
 | Changes status | pending → active, active → standby, jailed, exiting… with the reason |
-| Is benched | missed 3 leader slots this epoch; out of the rotation until the epoch boundary |
+| Is benched | missed 3 leader slots this epoch (at least a tenth of those it proposed); out of the rotation until the epoch boundary |
 | Is missing slots | 2+ missed leader slots and nothing proposed this epoch |
 | Is jailed | until which epoch, and the escalation count |
 | Falls behind | node height more than 300 blocks behind the chain (and again when it catches up) |
@@ -8401,7 +8401,7 @@ You are told when your validator:
 | Runs an old build | your build differs from the current release, with the upgrade command |
 | Faces a protocol upgrade | reminders ahead of each announced height |
 
-Traders can link the same bot from the account panel on the [trade page](https://trade.mersennet.com/trade) for liquidation warnings (equity within 1.6× of maintenance margin, and when an account becomes liquidatable) once the settlement upgrade is live.
+Traders can link the same bot from the account panel on the [trade page](https://trade.mersennet.com/trade) for liquidation warnings (equity within 1.6× of maintenance margin, and when an account becomes liquidatable) and for a message when their limit orders fill (at most one every ten minutes).
 
 ## Overview
 
@@ -8420,11 +8420,11 @@ Mersennet exposes metrics that you should monitor:
 | Metric | Description |
 |--------|-------------|
 | `mersennet_height` | Latest committed block height; should increase steadily |
-| `mersennet_total_stake` | Total staked MRSN across all validators |
-| `mersennet_block_tx_count` | Transaction count in the latest block |
+| `mersennet_bft_finalized_total` | Blocks this node has seen finalized by a 2/3 stake quorum; should increase steadily |
 | `mersennet_mempool_size` | Mempool size; high values may indicate congestion |
-| `mersennet_validators_active` | Number of active validators |
-| `mersennet_slashing_events` | Slashing evidence events by kind (slashing risk) |
+| `mersennet_blocks_produced_total` | Blocks this node produced (only on a node that produces blocks) |
+
+Per-block gauges such as `mersennet_total_stake`, `mersennet_validators_active` and `mersennet_block_tx_count` appear only on a node that produces blocks (a validator in the active set), from its first block after a start; a full node does not export them.
 
 :::tip
 The full metric list is exposed at the node's `/metrics` endpoint (served on the RPC port). See [Run a Node: Monitoring Setup](/validators/run-a-node/#monitoring-setup) for the complete table.
@@ -8498,15 +8498,14 @@ sudo systemctl start grafana-server
 Create panels for:
 
 - **Block height**: Graph of `mersennet_height` over time
-- **Total stake**: Gauge or stat for `mersennet_total_stake`
-- **Blocks this node proposed**: rate of `mersennet_blocks_produced_total` (stays at 0 on a full node or a validator outside the active set; track `mersennet_height` for liveness)
+- **Finality**: rate of `mersennet_bft_finalized_total`
+- **Blocks this node proposed**: rate of `mersennet_blocks_produced_total` (absent on a full node and on a validator that has not produced a block since it started; track `mersennet_height` for liveness)
 - **Pending transactions**: `mersennet_mempool_size`
-- **Active validators**: `mersennet_validators_active`
-- **Slashing events**: `mersennet_slashing_events` (critical for validators)
+- **Total stake** and **Active validators**: `mersennet_total_stake`, `mersennet_validators_active` (only on a node that produces blocks)
 
 ## Alert Rules
 
-Configure Prometheus alerting to catch issues before they cost you leader slots (benching, jailing) or, for equivocation only, stake.
+Configure Prometheus alerting to catch issues before they cost you leader slots (benching, jailing).
 
 ### Prometheus Alert Rules
 
@@ -8525,16 +8524,6 @@ groups:
         annotations:
           summary: "Mersennet block production stalled"
           description: "No new blocks in 5 minutes. Node may be out of sync or consensus may be stuck."
-
-      # Slashing events (slashing risk)
-      - alert: MersennetSlashingEvents
-        expr: increase(mersennet_slashing_events[1h]) > 0
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Validator slashing evidence recorded"
-          description: "Slashing evidence (double-sign) recorded in the last hour."
 
       # Low disk space (needs node_exporter on the host for the node_* metrics)
       - alert: MersennetLowDiskSpace
@@ -8576,9 +8565,9 @@ To send alerts to email, Slack, or PagerDuty:
 
 | Practice | Recommendation |
 |----------|----------------|
-| **Uptime** | Aim for 99.9%+: three missed leader slots bench you for the rest of the epoch; missing more than 20% of your slots jails you for the next one (1, 2, 4, 8, 16, 24 epochs for consecutive jails). No stake penalty, but no rewards either |
+| **Uptime** | Aim for 99.9%+: three missed leader slots (at least a tenth of those you proposed) bench you for the rest of the epoch; missing more than 20% of your slots in two epochs in a row jails you for the next one (1, 2, 4, 8, 16, 24 epochs for consecutive jails). No stake penalty; you keep your stake share of every block while active, lose the fee share of the blocks you miss, and earn nothing while jailed |
 | **Disk** | Monitor and expand before hitting 10% free |
-| **Peers** | At least one peer (`mersennet-check` → Peers). The whole network is a dozen or so reachable nodes; keep UDP and TCP 30303 open inbound to be reachable yourself |
+| **Peers** | At least one peer (`mersennet-check` → Peers). The public RPC node has about 30 peers and 24 community nodes are verified today; keep UDP and TCP 30303 open inbound to be reachable yourself |
 | **Backups** | Backup validator key and config; never expose the key |
 | **Alerts** | Route critical alerts to a channel you monitor 24/7 |
 
@@ -8603,7 +8592,7 @@ Validators perform three critical functions:
 
 2. **Consensus Participation**: All validators participate in BFT (Byzantine Fault Tolerant) consensus. Each validator re-executes every proposed block and gossips a signed finality vote for its hash; a block is finalized when votes covering more than 2/3 of total stake have been observed.
 
-3. **Network Security**: By staking MRSN tokens, validators have economic skin in the game. Equivocation (signing two blocks at one height) is slashed; downtime is not: a validator that misses its leader slots is benched and then jailed, which keeps the leader rotation live without costing anyone stake.
+3. **Network Security**: By staking MRSN tokens, validators have economic skin in the game. Downtime is never slashed: a validator that misses its leader slots is benched and then jailed, which keeps the leader rotation live without costing anyone stake. Penalties for equivocation (signing two different blocks at one height) are planned before mainnet.
 
 ## Proof-of-Stake (leader-gated BFT)
 
@@ -8646,23 +8635,24 @@ validator_reward = (block_reward × validator_stake) / total_stake
 - **Initial reward**: ≈2.3 MRSN per block (2⁶¹ − 1 wei)
 - **Halving**: Every 33,550,336 blocks (~2.1 years at ~2 s blocks), the reward halves
 - **Distribution**: The validator's share is credited directly each block to the **operator wallet** (from block 1,440,000; the node identity before that), with no claiming required; delegator rewards accrue in the staking precompile and are collected via `claimRewards`
+- **Every active validator earns**: each block pays every validator in the active set its stake share, whether or not it proposed that block
+- **Proposer fee share**: since block 1,969,200 the proposer of a block also receives 25% of the base fee that block collects, paid to its operator wallet (50% goes to the treasury, 25% is burned)
 
-The more stake you have (your own + delegations), the larger your share of each block's reward, and the higher your ranking in the active set (top 12 at each epoch of 1,800 blocks, ~1 h; top 50 from block 2,127,600, Sat 3 Oct 2026).
+The more stake you have (your own + delegations), the larger your share of each block's reward, and the higher your ranking in the active set (up to 50 validators at each epoch of 1,800 blocks, ~1 h; 12 before block 2,127,600, 3 Oct 2026).
 
 ## Slashing, benching and jailing
 
-Only **equivocation** costs stake. Downtime is never slashed; it is handled by benching and jailing:
+Downtime is never slashed; it is handled by benching and jailing. Penalties for equivocation (double-signing) are planned before mainnet.
 
 | Offense | Penalty | Consequence |
 |---------|---------|-------------|
-| **Equivocation (double-signing: two blocks at one height)** | 5% of stake (base) | **Tombstoned**, permanently banned from the validator set |
-| **3 missed leader slots in an epoch** (since block 1,569,600) | none | **Benched**: out of the leader rotation for the rest of the epoch; still voting, stake untouched |
-| **Downtime (>20% of leader slots missed in an epoch, or benched)** | none | **Jailed** for the next epoch, then back automatically. From block 1,569,600 consecutive jails escalate: 1, 2, 4, 8, 16, 24 epochs; one clean epoch resets the count |
+| **3 missed leader slots in an epoch, at least a tenth of the slots it proposed** (since block 1,569,600) | none | **Benched**: out of the leader rotation for the rest of the epoch; still voting and earning, stake untouched |
+| **Downtime: two bad epochs in a row** (bad: more than 20% of its leader slots missed, judged from 5 slots, or from fewer if benched; since block 3,720,600, before that one bad epoch was enough) | none | **Jailed** for the next epoch, then back automatically. From block 1,569,600 consecutive jails escalate: 1, 2, 4, 8, 16, 24 epochs; one clean epoch resets the count |
 
-A tombstoned validator cannot rejoin the network. Downtime costs the epochs out of the set and the rewards not earned; see [Become a Validator](/validators/become-a-validator/#parameters-testnet).
+A validator in the active set, benched or not, earns its stake share of every block whether or not it proposed. Downtime costs the proposer fee share of the blocks it misses, and a jailed validator earns nothing until the jail ends; see [Become a Validator](/validators/become-a-validator/#parameters-testnet).
 
 :::caution
-Never run the same validator key on multiple nodes. Double-signing occurs when two nodes with the same key sign different blocks at the same height: this will get you tombstoned.
+Never run the same validator key on multiple nodes. Double-signing occurs when two nodes with the same key sign different blocks at the same height; penalties for it are planned before mainnet.
 :::
 
 ## Requirements Overview
@@ -8672,8 +8662,8 @@ Before running a validator, ensure you meet:
 | Category | Requirement |
 |----------|-------------|
 | **Hardware** | Minimum 2 cores / 4 GB RAM / 200 GB SSD; recommended 4 cores / 8 GB / 300 GB SSD ([why](/validators/run-a-node/#step-1--get-a-server)); 10 Mbps+ with UDP and TCP 30303 open |
-| **Software** | 64-bit Linux, glibc 2.34+ (Ubuntu 22.04+ / Debian 12+) for the [release bundle](https://mersennet.com/downloads/); Rust 1.88+ only if building from source (once the repository is published) |
-| **Stake** | 1,000 MRSN self-stake to register (open set since block 1,348,200); the top 12 by self + delegated stake are active (50 from block 2,127,600), recomputed every hour; see [Become a Validator](/validators/become-a-validator/) |
+| **Software** | 64-bit Linux, glibc 2.34+ (Ubuntu 22.04+ / Debian 12+) for the [release bundle](https://mersennet.com/downloads/); Rust 1.88+ only if building from [source](https://github.com/mersennet/mersennet) |
+| **Stake** | 1,000 MRSN self-stake to register (open set since block 1,348,200); up to 50 by self + delegated stake are active, recomputed every hour; see [Become a Validator](/validators/become-a-validator/) |
 | **Operational** | 24/7 uptime, monitoring, key management, backup procedures |
 
 See [Run a Node](/validators/run-a-node/) for the install and [Become a Validator](/validators/become-a-validator/) for registration.
@@ -8753,7 +8743,7 @@ The installer ends with `Done. Your node is running as a systemd service.` If it
 | `/etc/mersennet/config.json` | Canonical testnet config. Never edit `genesis`, `engine.chain_id` or `token_economics` |
 | `/var/lib/mersennet` (or your `--data-dir`) | `data/` chain state and `keys/node_key.json` (your peer identity: back it up) |
 | `/etc/systemd/system/mersennet.service` | The service (auto-restart, sandboxed) |
-| `/usr/local/bin/mersennet-heal`, `/etc/systemd/system/mersennet-heal.service` | Self-heal: when the node reports that it is on a branch it can no longer roll back (exit code 6), restores the latest snapshot and starts it again |
+| `/usr/local/bin/mersennet-heal`, `/etc/systemd/system/mersennet-heal.service` | Self-heal: when the node reports that it is on a branch it can no longer roll back (exit code 6) or that a block write was interrupted (exit code 78, log `INTERRUPTED COMMIT`), restores the latest snapshot and starts it again |
 | `/usr/local/bin/mersennet-compact` | Rewrites the chain database with only its live data (run by the installer with `--prune` or `--compact`, and by the self-heal on a pruned node) |
 
 Everything it downloads is listed with checksums at [mersennet.com/downloads](https://mersennet.com/downloads/). To inspect before running, download the tarball from that page, extract it, and run `sudo bash install.sh` yourself: the one-liner does exactly that.
@@ -8808,16 +8798,16 @@ curl -s http://127.0.0.1:8545 -H 'Content-Type: application/json' \
 | Back up your identity | Copy `keys/node_key.json` from your data dir somewhere safe |
 | Move to a new server | [Move the node to a new VPS](#move-the-node-to-a-new-vps) (below) |
 | Let others sync from you | Open **UDP+TCP 30303** inbound (`sudo ufw allow 30303`; the installer does this if ufw is active) |
-| Uninstall | `sudo systemctl disable --now mersennet && sudo rm -f /etc/systemd/system/mersennet.service /usr/local/bin/mersennet /usr/local/bin/mersennet.prev /usr/local/bin/mersennet-check && sudo rm -rf /etc/mersennet && sudo userdel mersennet`, then delete the data dir if you want the chain data gone |
+| Uninstall | `sudo systemctl disable --now mersennet && sudo rm -f /etc/systemd/system/mersennet.service /etc/systemd/system/mersennet-heal.service /usr/local/bin/mersennet /usr/local/bin/mersennet.prev /usr/local/bin/mersennet-check /usr/local/bin/mersennet-heal /usr/local/bin/mersennet-compact && sudo rm -rf /etc/mersennet && sudo userdel mersennet`, then delete the data dir if you want the chain data gone |
 
-**Validators:** while the node is down it misses its leader slots. Three misses in an epoch bench it for the rest of that epoch; missing more than 20% of an epoch's slots jails it for the next one. No stake is lost either way, so keep stops short and you lose at most an hour of rewards.
+**Validators:** while the node is down it misses its leader slots. Three misses in an epoch (at least a tenth of the slots it proposed) bench it for the rest of that epoch; missing more than 20% of its slots in two epochs in a row jails it for the next one (longer for repeat jails). No stake is lost either way. While it stays in the active set it keeps its stake share of every block's reward and loses only the fee share of the blocks it misses; a jailed validator earns nothing until the jail ends, so keep stops short.
 
 ### Move the node to a new VPS
 
 Your node's identity is one file: `keys/node_key.json` in the data dir (`/var/lib/mersennet` unless you installed with `--data-dir`). It is the node id on the explorer, what your operator badge is attached to and, **for a validator, the validator key**. Moving a node means moving that file; the chain data stays behind, because the new server restores a fresh snapshot.
 
 :::danger[Never run the same key on two servers at once]
-Two validators with the same `node_key.json` sign two different blocks at one height. That is equivocation: 5% of the stake is slashed and the validator is **tombstoned, permanently removed from the set**. Stop the old node before the key goes live anywhere else. A minute or two of downtime only costs a few leader slots.
+Two validators with the same `node_key.json` sign two different blocks at one height. That is equivocation (double-signing), and penalties for it are planned before mainnet. Stop the old node before the key goes live anywhere else. A minute or two of downtime only costs a few leader slots.
 :::
 
 1. **New server: install and let it sync.** Use the same flags as your original install (`--operator`, and `--data-dir` if you use a volume). It starts with a temporary key of its own, which is harmless. Wait until `mersennet-check` says **in sync**.
@@ -8883,15 +8873,15 @@ The set is open since block 1,348,200. With your node verified (above), open [tr
 
 **My node is running but does not appear in the validator list.** A full node is not a validator until you register it. Verified nodes show on the explorer's *Network* page (with your operator badge); validators show on its *Validators* page after you register on [trade.mersennet.com/staking](https://trade.mersennet.com/staking), see [Become a Validator](/validators/become-a-validator/). `mersennet-check` saying *in sync* and *visible* is what success looks like today; the explorer's Network page lists it as a community node.
 
-**`mersennet-check` prints `State … does not match the chain`, or the log shows `RESTORED STATE ROOT MISMATCH`.** Your node ran an older build through a consensus upgrade and its state diverged. Re-run the installer with `--reset-state` (add the same `--data-dir` / `--operator` flags you used before): it keeps your keys and identity, discards the chain state and restores the latest snapshot, and the node is back in sync in about a minute.
+**`mersennet-check` prints `State … does not match the chain`, or the log shows `RESTORED STATE ROOT MISMATCH`.** Your node ran an older build through a consensus upgrade and its state diverged. Re-run the installer with `--reset-state` (add the same `--data-dir` / `--operator` flags you used before): it keeps your keys and identity, discards the chain state and restores the latest snapshot, and the node is back in sync in 10 to 20 minutes, like a first install.
 
-**…right after a `--reset-state` on the 30 Sep 2026 release (`8c497bb`), or with `imported-block local state-root recompute differs from canonical` every so often.** Expected, and nothing to do; please do not reset again. Both messages compare your state with the state root in a block's header, which is whatever that block's producer computed. A validator that has not yet upgraded *and* reset once since 30 Sep 2026 still carries the fee-share drift that release fixed, so its blocks disagree with every correct node; when such a block is the snapshot's head, the restore check reports it too. Your node keeps the network's state and follows the chain. The messages stop once every validator has upgraded and reset; one reset on `8c497bb` is all a node needs.
+**…right after a `--reset-state`, or with `imported-block local state-root recompute differs from canonical` every so often.** Expected, and nothing to do; please do not reset again. Both messages compare your state with the state root in a block's header, which is whatever that block's producer computed. A validator whose state has drifted from the network's (for example one still on an older build) makes blocks that disagree with every correct node; when such a block is the snapshot's head, the restore check reports it too. Your node keeps the network's state and follows the chain. One reset is all a node needs.
 
 ```bash
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --reset-state --operator 0xYOUR_WALLET
 ```
 
-**The log repeats `resuming chain from persisted height persisted_height=N next_block=N+1` and then `FORK DETECTED … height=N+1 … parent hash mismatch`, every few minutes, and `mersennet-check` shows height N−1.** The state on disk was committed at block N but the block record for N was never written (the process was killed between the two writes; on the redb backend nothing detected it). The node then compares every block N+1 against a head of N−1 and refuses block N as already applied, so it never recovers on its own; the liveness watchdog restarts it every five minutes, which is why the resume line repeats. Fix on `f67d812`: make sure `engine.storage_backend` is `"sled"` (or absent), then `sudo bash install.sh --reset-state` with the same `--data-dir` / `--operator` flags as your original install: it removes `data/state` (both formats) and restores the current snapshot, and the node is in sync within a minute. Confirm with `mersennet-check` that *Data dir* is the directory you expected and *Block height* reads *in sync*. If the reset does not change anything, the node is reading a different directory than the installer reset (a manual run from the bundle directory, or an absolute `engine.state_path`): stop it, delete that directory's `data/state`, and start it again. The next release fills the missing block record from a peer automatically.
+**The log repeats `resuming chain from persisted height persisted_height=N next_block=N+1` and then `FORK DETECTED … height=N+1 … parent hash mismatch`, every few minutes, and `mersennet-check` shows height N−1.** The state on disk was committed at block N but the block record for N was never written (the process was killed between the two writes). The current release repairs this by itself: it fetches the missing block record from a peer (log: `filled the missing head block record from a peer; resuming normal import`), and a node stopped in the middle of a block write refuses to start with `INTERRUPTED COMMIT` (exit code 78), after which `mersennet-heal` restores the latest snapshot. On an older build the node never recovers on its own; the liveness watchdog restarts it every five minutes, which is why the resume line repeats. Fix: upgrade (re-run the installer). If it persists, make sure `engine.storage_backend` is `"sled"` (or absent), then `sudo bash install.sh --reset-state` with the same `--data-dir` / `--operator` flags as your original install: it removes `data/state` (both formats) and restores the current snapshot, and the node is in sync within 10 to 20 minutes. Confirm with `mersennet-check` that *Data dir* is the directory you expected and *Block height* reads *in sync*. If the reset does not change anything, the node is reading a different directory than the installer reset (a manual run from the bundle directory, or an absolute `engine.state_path`): stop it, delete that directory's `data/state`, and start it again.
 
 **My node stopped advancing (the explorer moves, `mersennet-check` shows the same height).** Since the 16 Sep 2026 release the node notices this itself: when its head has not moved for five minutes while the network is at least 60 blocks ahead, it exits and systemd restarts it (log line *"head has not advanced while the network moved on"*). On an older build, `sudo systemctl restart mersennet` does the same by hand. If it happens repeatedly, send us `journalctl -u mersennet -n 300 --no-pager` in the [Telegram chat](https://t.me/Mersennet) or through the terminal's [feedback form](https://trade.mersennet.com/feedback). Such reports are exactly what the testnet is for.
 
@@ -8911,7 +8901,7 @@ curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --reset-
 
 **Why is `data/state/blobs` so large, and can I shrink it?** Mostly block history: every block since genesis (over 5 million), which the database keeps as separate files once a record is large. About half of it on a long-running node is dead space: the database (sled) frees an old copy of a record only through bookkeeping it loses when the node restarts at the wrong moment, and the file then stays on disk with nothing pointing at it. So `data/state` is about 170 GB on our longest-running nodes in December 2026 (a fresh install starts at about 115 GB) and grows by about 1.7 GB a day. Do not delete files there yourself: the database would be corrupt and the node would need `--reset-state`. A validator does not need the history: re-run the installer with `--prune` (Step 2) and the node ends at about 3 GB (it gathers dead space again at 1 to 2 GB a day; `sudo mersennet-compact` gives it back). A node that keeps every block (explorer, indexer, RPC) can drop the dead space with `--compact`: 130 GB became 76 GB in our test, with the node stopped for about 75 minutes on 8 vCPUs, and it needs free disk of about three quarters of `data/state`; afterwards the node rebuilds its transaction index in the background, so lookups of old transactions by hash answer again once that finishes (about 45 minutes for the whole chain). Both run `mersennet-compact`, which keeps the old copy until the node has started on the new one and confirmed its state root.
 
-**The log says `FORK beyond recovery` and the service stopped with exit code 6, or `journalctl -u mersennet-heal` shows a heal.** The network finalized a different block than the one your node holds, too far back for it to roll back on its own (shallower forks it now leaves by itself: it asks its peers for the finality evidence and rolls back, and when two blocks compete at a height nobody finalized, every node follows the same one). Rather than restart into the same state forever, the node exits with code 6 and `mersennet-heal` restores the latest snapshot (SHA-256 verified; your keys and identity are kept; on a pruned node it then rewrites the database down to its history) and starts it again. Nothing to do unless the heal fails: then run the installer with `--reset-state`.
+**The log says `FORK beyond recovery` and the service stopped with exit code 6, or `journalctl -u mersennet-heal` shows a heal.** The network finalized a different block than the one your node holds, too far back for it to roll back on its own (shallower forks it now leaves by itself: it asks its peers for the finality evidence and rolls back, and when two blocks compete at a height nobody finalized, every node follows the same one). Rather than restart into the same state forever, the node exits with code 6 and `mersennet-heal` restores the latest snapshot (SHA-256 verified; your keys and identity are kept; on a pruned node it then rewrites the database down to its history) and starts it again. The same heal runs when the node refuses to start with `INTERRUPTED COMMIT` (exit code 78): it was stopped in the middle of writing a block, so its state on disk is inconsistent. Nothing to do unless the heal fails: then run the installer with `--reset-state`.
 
 **Can I run it without systemd, or on another distro / architecture?** Yes: download the bundle from [mersennet.com/downloads](https://mersennet.com/downloads/), extract it and run `./mersennet --config config.json --mode full --rpc` from a directory of your choice (data lands in `./data`, key in `./keys`). Systems other than x86-64 and ARM64 (aarch64), or with glibc < 2.34, need a source build (below).
 
@@ -9019,7 +9009,7 @@ Relative paths resolve against the node's working directory. The RPC defaults to
 | `gas_limit_per_block` | `u64` | `30000000` | Maximum gas per block (30M) |
 | `fee_elasticity_multiplier` | `u64` | `2` | EIP-1559 elasticity (target = limit / multiplier) |
 | `fee_max_change_denominator` | `u64` | `8` | Max base fee change per block (1/8 = 12.5%) |
-| `storage_backend` | `string` | `"sled"` | **Keep `"sled"` on the public testnet.** The published snapshots are sled-format: a node switched to `"redb"` ignores the restored snapshot and replays the chain from genesis (hours), and on release `f67d812` the redb backend has no interrupted-commit guard, so a hard kill mid-block can leave it wedged (`persisted_height=N`, then `FORK DETECTED` at `N+1` on every restart; fixed in the next release, which also self-heals that state). `"memory"` is for tests. |
+| `storage_backend` | `string` | `"sled"` | **Keep `"sled"` on the public testnet.** The published snapshots are sled-format: a node switched to `"redb"` ignores the restored snapshot and replays the chain from genesis (hours). `"memory"` is for tests. |
 | `prune_keep_blocks` | `u64` | `0` | History pruning, node-local: keep only the most recent N blocks (at least 10,000) and delete older ones as new blocks arrive; `0` keeps everything (archive). The installer sets it with `--prune` (100,000), rewrites the database down to that history the first time (`mersennet-compact`), and keeps the setting across upgrades. Below its floor the node answers blocks, transactions and receipts with `null`, refuses `eth_getLogs` ranges with "history pruned", and tells syncing peers it does not hold them so they ask another node. |
 | `resume_root_check` | `string` | `"warn"` | At startup the restored state's root is compared with the head block's: `"warn"` logs `RESTORED STATE ROOT MISMATCH` and continues; `"fatal"` exits (code 5) so the node is never run on state that does not match the chain (the fix is `--reset-state`). The canonical testnet config is authoritative (currently `"warn"`; the flip to `"fatal"` is a scheduled ops step); builds up to `e6eb772` ignore the setting and keep warning |
 
@@ -9073,12 +9063,14 @@ Node-local (not consensus). A node whose head stops advancing while the network 
 
 #### `slashing`: Slashing Parameters
 
+Reserved for the double-signing penalties planned before mainnet; keep the values of the canonical config. Downtime is never slashed: it is handled by benching and jailing (`validator_set` below).
+
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `double_sign_bps` | `u64` | `500` | Double-sign penalty (5%) |
-| `timeout_bps` | `u64` | `100` | Timeout penalty (1%), only from precommit-timeout evidence; downtime on the testnet is handled by epoch jailing, not slashing |
-| `escalation_step_bps` | `u64` | `25` | Penalty increase per offense (0.25%) |
-| `escalation_max_bps` | `u64` | `1000` | Maximum penalty cap (10%) |
+| `double_sign_bps` | `u64` | `500` | Reserved: double-sign penalty (5%) |
+| `timeout_bps` | `u64` | `100` | Reserved (1%); downtime is handled by epoch jailing, never by slashing |
+| `escalation_step_bps` | `u64` | `25` | Reserved: penalty increase per offense (0.25%) |
+| `escalation_max_bps` | `u64` | `1000` | Reserved: maximum penalty cap (10%) |
 | `round_timeout_ms` | `u64` | `500` | Consensus round timeout (ms) |
 | `unbonding_period` | `u64` | `2` | Legacy consensus-level unbonding delay (code default). Staking unbonding on the testnet is governed by `validator_set.unbonding_blocks` (7,200 blocks, ~4 h) for both delegations and validator self-stake |
 
@@ -9095,11 +9087,13 @@ Consensus-critical: identical on every node; the installer refreshes it from the
 | `max_validators_height` | `u64` | `2127600` | From this height (at the next epoch boundary) the active set holds up to `max_validators_after` (`0` = off) |
 | `max_validators_after` | `usize` | `50` | Size of the active set from `max_validators_height` |
 | `unbonding_blocks` | `u64` | `7200` | Blocks before an exiting validator's self-stake is withdrawable |
-| `jail_miss_bps` | `u64` | `2000` | Missed-slot share (basis points) above which a validator is jailed for the next epoch |
+| `jail_miss_bps` | `u64` | `2000` | Missed-slot share (basis points) above which an epoch counts as bad for a validator; from `restart_grace_height` it is jailed on its second bad epoch in a row (before that, on one) |
 | `jail_min_slots` | `u64` | `5` | Minimum leader slots in the epoch before the miss share is judged |
 | `rewards_to_operator_height` | `u64` | `1440000` | Height from which a validator's block reward is credited to its operator wallet instead of the node identity (`0` = never) |
 | `jail_escalation_height` | `u64` | `1569600` | Height from which consecutive jails last 1, 2, 4, 8, 16, 24 epochs instead of always one (`0` = never) |
 | `bench_height` | `u64` | `1569600` | Height from which a validator that missed 3 leader slots in an epoch (misses ≥ a tenth of its proposals) leaves the leader rotation until the epoch boundary (`0` = never) |
+| `restart_grace_height` | `u64` | `3720600` | Height from which a validator is jailed only on its second bad epoch in a row; epochs without leader slots do not break the run. Absent from the canonical file: `0` there means the chain's built-in height, 3,720,600 on chain 131071 |
+| `delegator_share_height` | `u64` | `3720600` | Height from which delegators earn `D / (S + D)` of their validator's block reward minus commission (S self-stake, D delegations). Absent from the canonical file: `0` there means the chain's built-in height, 3,720,600 on chain 131071 |
 
 #### `token_economics`: Rewards & Supply
 
@@ -9119,7 +9113,7 @@ Consensus-critical: identical on every node; the installer refreshes it from the
 | `price_scale_height` / `price_rescales` | `u64` / `[[market, scale]]` | `0` / `[]` | Testnet: `1569600`, `[[1,100],[4,100],[5,100]]`: MRSN, SOL and ARB rescaled to `priceScale` 100 ($0.01 ticks) in place |
 | `frame_caller_height` | `u64` | `0` | Testnet: `1605600`. Precompiles authorise the calling frame (`msg.sender`) from this height |
 | `settlement_height` | `u64` | `0` | Testnet: `1605600`. One collateral unit = one MRSN, PnL settlement, margin enforcement and keeper liquidations from this height |
-| `settlement_initial_margin_bps` / `settlement_maintenance_margin_bps` | `u64` | `1000` / `500` | Margins that apply from `settlement_height` (10% / 5%) |
+| `settlement_initial_margin_bps` / `settlement_maintenance_margin_bps` | `u64` | `0` / `0` | Testnet: `1000` / `500`. Margins that apply from `settlement_height` (10% / 5% on the testnet) |
 | `allow_unsigned_orders_rpc` | `bool` | `false` | Accept unsigned order mutations over RPC (devnets only; the public testnet requires signed transactions) |
 
 #### `bridge`: Cross-Domain Bridge
@@ -9288,12 +9282,10 @@ Understanding node log messages helps diagnose issues quickly.
 
 | Log Message | Meaning | Action |
 |------------|---------|--------|
-| `RESTORED STATE ROOT MISMATCH` | The restored state does not match the head block | Re-run the installer with `--reset-state`, unless you just did on `8c497bb`: then the head block's producer has not reset yet (see *Troubleshooting*), nothing to do |
-| `imported-block local state-root recompute differs from canonical` | A block's producer computed a different state root than your node | Nothing, while some validators have not reset since the 30 Sep 2026 release |
-| `slashing evidence detected kind=double_sign …` | A validator signed two blocks at one height | Nothing to do on a full node; the equivocating validator is slashed |
-| `liveness watchdog: head stalled … exiting` | Head unchanged for 5 min while the network is ≥ 60 blocks ahead | The service restarts and re-syncs itself; if it repeats, send `journalctl -u mersennet -n 300` via the feedback form |
+| `RESTORED STATE ROOT MISMATCH` | The restored state does not match the head block | Re-run the installer with `--reset-state`, unless you just did: then the head block's producer computed a different state root (see *Frequently asked*), nothing to do |
+| `imported-block local state-root recompute differs from canonical` | A block's producer computed a different state root than your node | Nothing: your node keeps the network's state and follows the chain |
 | `head not advancing, but no evidence the network is ahead` | Either the whole network is paused or this node has no peers and no reference RPC | Check `Peers` in `mersennet-check` and the explorer |
-| `head has not advanced while the network moved on` | The watchdog restarted the node (`systemctl show mersennet -p NRestarts`) | Nothing, unless it repeats; then send the log through the feedback form |
+| `head has not advanced while the network moved on` | Head unchanged for 5 min while the network is ≥ 60 blocks ahead: the watchdog restarted the node (`systemctl show mersennet -p NRestarts`) | Nothing, unless it repeats; then send `journalctl -u mersennet -n 300` through the feedback form |
 
 ### Error Messages
 
@@ -9303,6 +9295,7 @@ Understanding node log messages helps diagnose issues quickly.
 | `invalid address hex` | Malformed address in genesis config | Fix the hex address in config.json |
 | `signing failed` | Node key corrupted or missing | Restore from backup or regenerate identity |
 | `state lock poisoned` | Internal state corruption (panic recovery) | Restart the node; report if persistent |
+| `INTERRUPTED COMMIT: the last block commit did not complete` | The node was stopped in the middle of a block write (an out-of-memory kill, a crash or a hard restart) and exits with code 78 | Nothing on an installed node: `mersennet-heal` restores the latest snapshot and starts it again. Otherwise re-run the installer with `--reset-state` |
 
 ## Monitoring Setup
 
@@ -9314,16 +9307,14 @@ Mersennet exposes Prometheus-compatible metrics at the `/metrics` endpoint on th
 |--------|------|-------------|
 | `mersennet_up` | Gauge | Node liveness (always 1 while running) |
 | `mersennet_height` | Gauge | Latest committed block height |
-| `mersennet_blocks_produced_total` | Counter | Total blocks produced |
-| `mersennet_block_gas_used` | Gauge | Gas consumed in latest block |
-| `mersennet_block_tx_count` | Gauge | Transaction count in latest block |
-| `mersennet_block_execution_seconds` | Histogram | Block execution duration |
-| `mersennet_base_fee_wei` | Gauge | Current EIP-1559 base fee |
-| `mersennet_consensus_rounds` | Counter | Total consensus rounds |
-| `mersennet_consensus_finalized` | Counter | Total blocks finalized |
-| `mersennet_validators_active` | Gauge | Active validator count |
-| `mersennet_total_stake` | Gauge | Total staked MRSN |
-| `mersennet_slashing_events` | Counter | Slashing events by kind |
+| `mersennet_bft_finalized_total` | Counter | Blocks this node has seen finalized by a 2/3 stake quorum (the network's finality) |
+| `mersennet_blocks_produced_total` | Counter | Blocks this node produced (producer only) |
+| `mersennet_block_gas_used` | Gauge | Gas consumed in this node's latest produced block (producer only) |
+| `mersennet_block_tx_count` | Gauge | Transaction count in this node's latest produced block (producer only) |
+| `mersennet_block_execution_seconds` | Histogram | Block production duration (producer only) |
+| `mersennet_base_fee_wei` | Gauge | EIP-1559 base fee at this node's latest produced block (producer only) |
+| `mersennet_validators_active` | Gauge | Active validator count (producer only) |
+| `mersennet_total_stake` | Gauge | Total stake of the active set, in MRSN (producer only) |
 | `mersennet_mempool_size` | Gauge | Current mempool transaction count |
 | `mersennet_mempool_rejected` | Counter | Rejected transactions by reason |
 | `mersennet_rpc_requests` | Counter | RPC requests by method |
@@ -9333,6 +9324,8 @@ Mersennet exposes Prometheus-compatible metrics at the `/metrics` endpoint on th
 | `mersennet_orders_filled` | Counter | Orders fully filled |
 | `mersennet_trades_executed` | Counter | Trade fills executed |
 | `mersennet_markets_active` | Gauge | Active markets count |
+
+Metrics marked *producer only* appear only on a node that produces blocks (a validator in the active set), from its first block after a start; a full node does not export them. A producing node also exports `mersennet_consensus_*` and `mersennet_slashing_events` counters from an internal check of its own block: they do not measure the network's finality, use `mersennet_bft_finalized_total`.
 
 ### Prometheus Configuration
 
@@ -9355,7 +9348,7 @@ scrape_configs:
 Connect Grafana to your Prometheus instance and create dashboards for:
 
 - **Block Production**: Height over time, block execution duration, gas usage trends
-- **Consensus Health**: Finalization rate, consensus rounds, active validators
+- **Consensus Health**: Finalization rate (`mersennet_bft_finalized_total`), and on a validator its produced blocks and the active validator count
 - **Mempool**: Pool size, rejection rate, gas price distribution
 - **Network**: Peer count, P2P message rates
 - **MersennetOrders**: Order submission rate, fill rate, active markets
@@ -9394,20 +9387,6 @@ groups:
         annotations:
           summary: "Mempool approaching capacity"
 
-      - alert: SlashingEvent
-        expr: increase(mersennet_slashing_events[5m]) > 0
-        labels:
-          severity: critical
-        annotations:
-          summary: "Validator slashing event detected"
-
-      - alert: ConsensusTimeouts
-        expr: increase(mersennet_consensus_rounds[5m]) - increase(mersennet_consensus_finalized[5m]) > 10
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "High number of consensus timeouts"
 ```
 
 ## Backup and Restore
@@ -9420,7 +9399,7 @@ Paths below follow the canonical config (relative to the node's working director
 |------|----------|-----------|
 | `keys/node_key.json` | Node identity keypair (validator signing key) | **Yes**, loss means new identity |
 | `data/peers.json` | Known peer addresses | No, peers rediscovered on restart |
-| `data/state/` | Full chain state (accounts, storage, blocks) | Yes; loss is fixed by re-running the installer with `--reset-state` (snapshot restore, about a minute) |
+| `data/state/` | Full chain state (accounts, storage, blocks) | Yes; loss is fixed by re-running the installer with `--reset-state` (snapshot restore, 10 to 20 minutes) |
 | `config.json` | Node configuration | Yes, keep in version control |
 
 ### Backup Procedure
@@ -9456,7 +9435,7 @@ sudo systemctl start mersennet
 ```
 
 :::caution
-Never run two nodes with the same `node_key.json` simultaneously: this may trigger double-sign slashing.
+Never run two nodes with the same `node_key.json` simultaneously: both would sign blocks as the same validator (double-signing, for which penalties are planned before mainnet).
 :::
 
 ## Troubleshooting
@@ -9478,7 +9457,6 @@ Never run two nodes with the same `node_key.json` simultaneously: this may trigg
 |---------|-------|----------|
 | No `block produced` logs | Not registered as validator | Stake MRSN and verify your node key matches |
 | Only importing blocks | Node is syncing | Wait for sync to complete to chain tip |
-| `consensus timeout` repeated | Network partition or clock drift | Check peers list; sync system clock with NTP |
 
 #### Peer connection issues
 
@@ -9570,7 +9548,7 @@ Delegation (staking MRSN with an existing validator without running a node) is *
 Delegators earn a share of the validator's block rewards (minus validator commission) under an F1-style accounting model. The [explorer's Validators page](https://explorer.mersennet.com/validators) shows each validator's delegated total and commission, and any address page shows its delegations, pending rewards, and unbonding entries. Read methods: `mersennet_staking_getValidators`, `mersennet_staking_getDelegation`, `mersennet_staking_getUnbonding` (see the [RPC reference](/developers/rpc/methods/)).
 
 :::tip[The validator set is open]
-Since block 1,348,200 anyone can register a node as a validator. Delegated stake counts toward a validator's ranking: the top 12 by self-stake + delegations form the active set at each epoch (1,800 blocks, ~1 h), the top 50 from block 2,127,600 (Sat 3 Oct 2026). See [Become a Validator](/validators/become-a-validator/).
+Since block 1,348,200 anyone can register a node as a validator. Delegated stake counts toward a validator's ranking: up to 50 validators, ranked by self-stake + delegations, form the active set at each epoch (1,800 blocks, ~1 h; 12 before block 2,127,600, 3 Oct 2026). See [Become a Validator](/validators/become-a-validator/).
 :::
 
 ## Minimum Stake
@@ -9610,35 +9588,34 @@ When you **unbond** (withdraw) staked MRSN:
 | **Mainnet** | To be published with the mainnet parameters (expected weeks, not hours) |
 
 :::note
-Unbonding entries are not slashed on the current testnet (equivocation slashing acts on the validator's consensus stake, not on delegations); the period exists so that stake cannot leave the moment a validator misbehaves. Tokens are withdrawable once it completes.
+Unbonding entries are not slashed on the current testnet; the period exists so that stake cannot leave the moment a validator misbehaves. Tokens are withdrawable once it completes.
 :::
 
 ## Slashing Conditions
 
-Only one offence is slashed, and the penalty falls on the validator's consensus stake (delegations are not reduced on the current testnet):
+Downtime is never slashed: it is handled by benching and jailing (below). Penalties for double-signing are planned before mainnet.
 
 ### Double-Signing
 
 | Aspect | Detail |
 |--------|--------|
 | **What** | Signing two different blocks at the same height |
-| **Base penalty** | 5% of stake |
-| **Consequence** | **Tombstoned**, permanently banned from the validator set |
+| **Penalty** | Planned before mainnet |
 | **Cause** | Running the same validator key on multiple nodes |
 
 :::danger
-Double-signing is permanent. A tombstoned validator cannot rejoin. Never duplicate your validator key across nodes.
+Never duplicate your validator key across nodes: two nodes with one key sign different blocks at the same height.
 :::
 
 ### Downtime (Missed Leader Slots)
 
 | Aspect | Detail |
 |--------|--------|
-| **What** | Missing more than **20%** of your leader slots in an epoch (judged only if you had at least 5 slots, or were benched) |
-| **Penalty** | **None on stake.** The validator is **jailed** for the following epoch and returns automatically; consecutive jails last 1, 2, 4, 8, 16 then 24 epochs (since block 1,569,600). Before that, three missed leader slots in an epoch **bench** it: out of the leader rotation until the boundary, still voting |
+| **What** | Missing more than **20%** of your leader slots in **two epochs in a row** (an epoch is judged only if you had at least 5 slots, or were benched; since block 3,720,600, before that one such epoch was enough) |
+| **Penalty** | **None on stake.** The first bad epoch is a warning (`lastEpochBad` in `mersennet_validatorSet`); after the second the validator is **jailed** for the following epoch and returns automatically; consecutive jails last 1, 2, 4, 8, 16 then 24 epochs (since block 1,569,600). Epochs without leader slots (jailed, standby) do not break the run, so a bad first epoch back from a jail jails again. Within an epoch, three missed leader slots that are at least a tenth of the slots it proposed **bench** it: out of the leader rotation until the boundary, still voting and still earning |
 | **Cause** | Node offline, network issues, slow hardware |
 
-Downtime is not slashed on the testnet: the cost is an epoch (~1 h, escalating for repeat offences) out of the set plus the rewards you did not earn. Keep the node online and upgraded; `mersennet-check` and the staking page show your proposed/missed slots for the current epoch.
+Downtime is never slashed. While in the active set a validator earns its stake share of every block, whether or not it proposed it; downtime costs the proposer fee share of the blocks it misses and, once jailed, all rewards for the jailed epochs (~1 h each, escalating for repeat offences). Keep the node online and upgraded; `mersennet-check` and the staking page show your proposed/missed slots for the current epoch.
 
 ## Summary
 
@@ -9648,7 +9625,7 @@ Downtime is not slashed on the testnet: the cost is an epoch (~1 h, escalating f
 | **Delegation** | Stake with validators to earn rewards without running a node; counts toward their ranking |
 | **Rewards** | Proportional to stake; credited automatically to the validator's operator wallet (from block 1,440,000) |
 | **Unbonding** | 7,200 blocks (~4 h) on testnet; tokens locked until the period ends |
-| **Slashing** | Double-sign (equivocation) → slashed; downtime → benched after 3 missed slots, jailed an epoch (1, 2, 4, 8, 16, 24 for repeats), no stake penalty |
+| **Slashing** | Downtime is never slashed: benched after 3 missed slots (at least a tenth of those proposed), jailed after a second bad epoch in a row (1, 2, 4, 8, 16, 24 epochs for repeats), no stake penalty. Penalties for double-signing (equivocation) are planned before mainnet |
 
 For operational details, see [Validator Overview](/validators/overview/) and [Monitoring & Alerts](/validators/monitoring/).
 

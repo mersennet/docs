@@ -72,7 +72,7 @@ The installer ends with `Done. Your node is running as a systemd service.` If it
 | `/etc/mersennet/config.json` | Canonical testnet config. Never edit `genesis`, `engine.chain_id` or `token_economics` |
 | `/var/lib/mersennet` (or your `--data-dir`) | `data/` chain state and `keys/node_key.json` (your peer identity: back it up) |
 | `/etc/systemd/system/mersennet.service` | The service (auto-restart, sandboxed) |
-| `/usr/local/bin/mersennet-heal`, `/etc/systemd/system/mersennet-heal.service` | Self-heal: when the node reports that it is on a branch it can no longer roll back (exit code 6), restores the latest snapshot and starts it again |
+| `/usr/local/bin/mersennet-heal`, `/etc/systemd/system/mersennet-heal.service` | Self-heal: when the node reports that it is on a branch it can no longer roll back (exit code 6) or that a block write was interrupted (exit code 78, log `INTERRUPTED COMMIT`), restores the latest snapshot and starts it again |
 | `/usr/local/bin/mersennet-compact` | Rewrites the chain database with only its live data (run by the installer with `--prune` or `--compact`, and by the self-heal on a pruned node) |
 
 Everything it downloads is listed with checksums at [mersennet.com/downloads](https://mersennet.com/downloads/). To inspect before running, download the tarball from that page, extract it, and run `sudo bash install.sh` yourself: the one-liner does exactly that.
@@ -127,16 +127,16 @@ curl -s http://127.0.0.1:8545 -H 'Content-Type: application/json' \
 | Back up your identity | Copy `keys/node_key.json` from your data dir somewhere safe |
 | Move to a new server | [Move the node to a new VPS](#move-the-node-to-a-new-vps) (below) |
 | Let others sync from you | Open **UDP+TCP 30303** inbound (`sudo ufw allow 30303`; the installer does this if ufw is active) |
-| Uninstall | `sudo systemctl disable --now mersennet && sudo rm -f /etc/systemd/system/mersennet.service /usr/local/bin/mersennet /usr/local/bin/mersennet.prev /usr/local/bin/mersennet-check && sudo rm -rf /etc/mersennet && sudo userdel mersennet`, then delete the data dir if you want the chain data gone |
+| Uninstall | `sudo systemctl disable --now mersennet && sudo rm -f /etc/systemd/system/mersennet.service /etc/systemd/system/mersennet-heal.service /usr/local/bin/mersennet /usr/local/bin/mersennet.prev /usr/local/bin/mersennet-check /usr/local/bin/mersennet-heal /usr/local/bin/mersennet-compact && sudo rm -rf /etc/mersennet && sudo userdel mersennet`, then delete the data dir if you want the chain data gone |
 
-**Validators:** while the node is down it misses its leader slots. Three misses in an epoch bench it for the rest of that epoch; missing more than 20% of an epoch's slots jails it for the next one. No stake is lost either way, so keep stops short and you lose at most an hour of rewards.
+**Validators:** while the node is down it misses its leader slots. Three misses in an epoch (at least a tenth of the slots it proposed) bench it for the rest of that epoch; missing more than 20% of its slots in two epochs in a row jails it for the next one (longer for repeat jails). No stake is lost either way. While it stays in the active set it keeps its stake share of every block's reward and loses only the fee share of the blocks it misses; a jailed validator earns nothing until the jail ends, so keep stops short.
 
 ### Move the node to a new VPS
 
 Your node's identity is one file: `keys/node_key.json` in the data dir (`/var/lib/mersennet` unless you installed with `--data-dir`). It is the node id on the explorer, what your operator badge is attached to and, **for a validator, the validator key**. Moving a node means moving that file; the chain data stays behind, because the new server restores a fresh snapshot.
 
 :::danger[Never run the same key on two servers at once]
-Two validators with the same `node_key.json` sign two different blocks at one height. That is equivocation: 5% of the stake is slashed and the validator is **tombstoned, permanently removed from the set**. Stop the old node before the key goes live anywhere else. A minute or two of downtime only costs a few leader slots.
+Two validators with the same `node_key.json` sign two different blocks at one height. That is equivocation (double-signing), and penalties for it are planned before mainnet. Stop the old node before the key goes live anywhere else. A minute or two of downtime only costs a few leader slots.
 :::
 
 1. **New server: install and let it sync.** Use the same flags as your original install (`--operator`, and `--data-dir` if you use a volume). It starts with a temporary key of its own, which is harmless. Wait until `mersennet-check` says **in sync**.
@@ -202,15 +202,15 @@ The set is open since block 1,348,200. With your node verified (above), open [tr
 
 **My node is running but does not appear in the validator list.** A full node is not a validator until you register it. Verified nodes show on the explorer's *Network* page (with your operator badge); validators show on its *Validators* page after you register on [trade.mersennet.com/staking](https://trade.mersennet.com/staking), see [Become a Validator](/validators/become-a-validator/). `mersennet-check` saying *in sync* and *visible* is what success looks like today; the explorer's Network page lists it as a community node.
 
-**`mersennet-check` prints `State … does not match the chain`, or the log shows `RESTORED STATE ROOT MISMATCH`.** Your node ran an older build through a consensus upgrade and its state diverged. Re-run the installer with `--reset-state` (add the same `--data-dir` / `--operator` flags you used before): it keeps your keys and identity, discards the chain state and restores the latest snapshot, and the node is back in sync in about a minute.
+**`mersennet-check` prints `State … does not match the chain`, or the log shows `RESTORED STATE ROOT MISMATCH`.** Your node ran an older build through a consensus upgrade and its state diverged. Re-run the installer with `--reset-state` (add the same `--data-dir` / `--operator` flags you used before): it keeps your keys and identity, discards the chain state and restores the latest snapshot, and the node is back in sync in 10 to 20 minutes, like a first install.
 
-**…right after a `--reset-state` on the 30 Sep 2026 release (`8c497bb`), or with `imported-block local state-root recompute differs from canonical` every so often.** Expected, and nothing to do; please do not reset again. Both messages compare your state with the state root in a block's header, which is whatever that block's producer computed. A validator that has not yet upgraded *and* reset once since 30 Sep 2026 still carries the fee-share drift that release fixed, so its blocks disagree with every correct node; when such a block is the snapshot's head, the restore check reports it too. Your node keeps the network's state and follows the chain. The messages stop once every validator has upgraded and reset; one reset on `8c497bb` is all a node needs.
+**…right after a `--reset-state`, or with `imported-block local state-root recompute differs from canonical` every so often.** Expected, and nothing to do; please do not reset again. Both messages compare your state with the state root in a block's header, which is whatever that block's producer computed. A validator whose state has drifted from the network's (for example one still on an older build) makes blocks that disagree with every correct node; when such a block is the snapshot's head, the restore check reports it too. Your node keeps the network's state and follows the chain. One reset is all a node needs.
 
 ```bash
 curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --reset-state --operator 0xYOUR_WALLET
 ```
 
-**The log repeats `resuming chain from persisted height persisted_height=N next_block=N+1` and then `FORK DETECTED … height=N+1 … parent hash mismatch`, every few minutes, and `mersennet-check` shows height N−1.** The state on disk was committed at block N but the block record for N was never written (the process was killed between the two writes; on the redb backend nothing detected it). The node then compares every block N+1 against a head of N−1 and refuses block N as already applied, so it never recovers on its own; the liveness watchdog restarts it every five minutes, which is why the resume line repeats. Fix on `f67d812`: make sure `engine.storage_backend` is `"sled"` (or absent), then `sudo bash install.sh --reset-state` with the same `--data-dir` / `--operator` flags as your original install: it removes `data/state` (both formats) and restores the current snapshot, and the node is in sync within a minute. Confirm with `mersennet-check` that *Data dir* is the directory you expected and *Block height* reads *in sync*. If the reset does not change anything, the node is reading a different directory than the installer reset (a manual run from the bundle directory, or an absolute `engine.state_path`): stop it, delete that directory's `data/state`, and start it again. The next release fills the missing block record from a peer automatically.
+**The log repeats `resuming chain from persisted height persisted_height=N next_block=N+1` and then `FORK DETECTED … height=N+1 … parent hash mismatch`, every few minutes, and `mersennet-check` shows height N−1.** The state on disk was committed at block N but the block record for N was never written (the process was killed between the two writes). The current release repairs this by itself: it fetches the missing block record from a peer (log: `filled the missing head block record from a peer; resuming normal import`), and a node stopped in the middle of a block write refuses to start with `INTERRUPTED COMMIT` (exit code 78), after which `mersennet-heal` restores the latest snapshot. On an older build the node never recovers on its own; the liveness watchdog restarts it every five minutes, which is why the resume line repeats. Fix: upgrade (re-run the installer). If it persists, make sure `engine.storage_backend` is `"sled"` (or absent), then `sudo bash install.sh --reset-state` with the same `--data-dir` / `--operator` flags as your original install: it removes `data/state` (both formats) and restores the current snapshot, and the node is in sync within 10 to 20 minutes. Confirm with `mersennet-check` that *Data dir* is the directory you expected and *Block height* reads *in sync*. If the reset does not change anything, the node is reading a different directory than the installer reset (a manual run from the bundle directory, or an absolute `engine.state_path`): stop it, delete that directory's `data/state`, and start it again.
 
 **My node stopped advancing (the explorer moves, `mersennet-check` shows the same height).** Since the 16 Sep 2026 release the node notices this itself: when its head has not moved for five minutes while the network is at least 60 blocks ahead, it exits and systemd restarts it (log line *"head has not advanced while the network moved on"*). On an older build, `sudo systemctl restart mersennet` does the same by hand. If it happens repeatedly, send us `journalctl -u mersennet -n 300 --no-pager` in the [Telegram chat](https://t.me/Mersennet) or through the terminal's [feedback form](https://trade.mersennet.com/feedback). Such reports are exactly what the testnet is for.
 
@@ -230,7 +230,7 @@ curl -fsSL https://mersennet.com/downloads/install.sh | sudo bash -s -- --reset-
 
 **Why is `data/state/blobs` so large, and can I shrink it?** Mostly block history: every block since genesis (over 5 million), which the database keeps as separate files once a record is large. About half of it on a long-running node is dead space: the database (sled) frees an old copy of a record only through bookkeeping it loses when the node restarts at the wrong moment, and the file then stays on disk with nothing pointing at it. So `data/state` is about 170 GB on our longest-running nodes in December 2026 (a fresh install starts at about 115 GB) and grows by about 1.7 GB a day. Do not delete files there yourself: the database would be corrupt and the node would need `--reset-state`. A validator does not need the history: re-run the installer with `--prune` (Step 2) and the node ends at about 3 GB (it gathers dead space again at 1 to 2 GB a day; `sudo mersennet-compact` gives it back). A node that keeps every block (explorer, indexer, RPC) can drop the dead space with `--compact`: 130 GB became 76 GB in our test, with the node stopped for about 75 minutes on 8 vCPUs, and it needs free disk of about three quarters of `data/state`; afterwards the node rebuilds its transaction index in the background, so lookups of old transactions by hash answer again once that finishes (about 45 minutes for the whole chain). Both run `mersennet-compact`, which keeps the old copy until the node has started on the new one and confirmed its state root.
 
-**The log says `FORK beyond recovery` and the service stopped with exit code 6, or `journalctl -u mersennet-heal` shows a heal.** The network finalized a different block than the one your node holds, too far back for it to roll back on its own (shallower forks it now leaves by itself: it asks its peers for the finality evidence and rolls back, and when two blocks compete at a height nobody finalized, every node follows the same one). Rather than restart into the same state forever, the node exits with code 6 and `mersennet-heal` restores the latest snapshot (SHA-256 verified; your keys and identity are kept; on a pruned node it then rewrites the database down to its history) and starts it again. Nothing to do unless the heal fails: then run the installer with `--reset-state`.
+**The log says `FORK beyond recovery` and the service stopped with exit code 6, or `journalctl -u mersennet-heal` shows a heal.** The network finalized a different block than the one your node holds, too far back for it to roll back on its own (shallower forks it now leaves by itself: it asks its peers for the finality evidence and rolls back, and when two blocks compete at a height nobody finalized, every node follows the same one). Rather than restart into the same state forever, the node exits with code 6 and `mersennet-heal` restores the latest snapshot (SHA-256 verified; your keys and identity are kept; on a pruned node it then rewrites the database down to its history) and starts it again. The same heal runs when the node refuses to start with `INTERRUPTED COMMIT` (exit code 78): it was stopped in the middle of writing a block, so its state on disk is inconsistent. Nothing to do unless the heal fails: then run the installer with `--reset-state`.
 
 **Can I run it without systemd, or on another distro / architecture?** Yes: download the bundle from [mersennet.com/downloads](https://mersennet.com/downloads/), extract it and run `./mersennet --config config.json --mode full --rpc` from a directory of your choice (data lands in `./data`, key in `./keys`). Systems other than x86-64 and ARM64 (aarch64), or with glibc < 2.34, need a source build (below).
 
@@ -338,7 +338,7 @@ Relative paths resolve against the node's working directory. The RPC defaults to
 | `gas_limit_per_block` | `u64` | `30000000` | Maximum gas per block (30M) |
 | `fee_elasticity_multiplier` | `u64` | `2` | EIP-1559 elasticity (target = limit / multiplier) |
 | `fee_max_change_denominator` | `u64` | `8` | Max base fee change per block (1/8 = 12.5%) |
-| `storage_backend` | `string` | `"sled"` | **Keep `"sled"` on the public testnet.** The published snapshots are sled-format: a node switched to `"redb"` ignores the restored snapshot and replays the chain from genesis (hours), and on release `f67d812` the redb backend has no interrupted-commit guard, so a hard kill mid-block can leave it wedged (`persisted_height=N`, then `FORK DETECTED` at `N+1` on every restart; fixed in the next release, which also self-heals that state). `"memory"` is for tests. |
+| `storage_backend` | `string` | `"sled"` | **Keep `"sled"` on the public testnet.** The published snapshots are sled-format: a node switched to `"redb"` ignores the restored snapshot and replays the chain from genesis (hours). `"memory"` is for tests. |
 | `prune_keep_blocks` | `u64` | `0` | History pruning, node-local: keep only the most recent N blocks (at least 10,000) and delete older ones as new blocks arrive; `0` keeps everything (archive). The installer sets it with `--prune` (100,000), rewrites the database down to that history the first time (`mersennet-compact`), and keeps the setting across upgrades. Below its floor the node answers blocks, transactions and receipts with `null`, refuses `eth_getLogs` ranges with "history pruned", and tells syncing peers it does not hold them so they ask another node. |
 | `resume_root_check` | `string` | `"warn"` | At startup the restored state's root is compared with the head block's: `"warn"` logs `RESTORED STATE ROOT MISMATCH` and continues; `"fatal"` exits (code 5) so the node is never run on state that does not match the chain (the fix is `--reset-state`). The canonical testnet config is authoritative (currently `"warn"`; the flip to `"fatal"` is a scheduled ops step); builds up to `e6eb772` ignore the setting and keep warning |
 
@@ -392,12 +392,14 @@ Node-local (not consensus). A node whose head stops advancing while the network 
 
 #### `slashing`: Slashing Parameters
 
+Reserved for the double-signing penalties planned before mainnet; keep the values of the canonical config. Downtime is never slashed: it is handled by benching and jailing (`validator_set` below).
+
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `double_sign_bps` | `u64` | `500` | Double-sign penalty (5%) |
-| `timeout_bps` | `u64` | `100` | Timeout penalty (1%), only from precommit-timeout evidence; downtime on the testnet is handled by epoch jailing, not slashing |
-| `escalation_step_bps` | `u64` | `25` | Penalty increase per offense (0.25%) |
-| `escalation_max_bps` | `u64` | `1000` | Maximum penalty cap (10%) |
+| `double_sign_bps` | `u64` | `500` | Reserved: double-sign penalty (5%) |
+| `timeout_bps` | `u64` | `100` | Reserved (1%); downtime is handled by epoch jailing, never by slashing |
+| `escalation_step_bps` | `u64` | `25` | Reserved: penalty increase per offense (0.25%) |
+| `escalation_max_bps` | `u64` | `1000` | Reserved: maximum penalty cap (10%) |
 | `round_timeout_ms` | `u64` | `500` | Consensus round timeout (ms) |
 | `unbonding_period` | `u64` | `2` | Legacy consensus-level unbonding delay (code default). Staking unbonding on the testnet is governed by `validator_set.unbonding_blocks` (7,200 blocks, ~4 h) for both delegations and validator self-stake |
 
@@ -414,11 +416,13 @@ Consensus-critical: identical on every node; the installer refreshes it from the
 | `max_validators_height` | `u64` | `2127600` | From this height (at the next epoch boundary) the active set holds up to `max_validators_after` (`0` = off) |
 | `max_validators_after` | `usize` | `50` | Size of the active set from `max_validators_height` |
 | `unbonding_blocks` | `u64` | `7200` | Blocks before an exiting validator's self-stake is withdrawable |
-| `jail_miss_bps` | `u64` | `2000` | Missed-slot share (basis points) above which a validator is jailed for the next epoch |
+| `jail_miss_bps` | `u64` | `2000` | Missed-slot share (basis points) above which an epoch counts as bad for a validator; from `restart_grace_height` it is jailed on its second bad epoch in a row (before that, on one) |
 | `jail_min_slots` | `u64` | `5` | Minimum leader slots in the epoch before the miss share is judged |
 | `rewards_to_operator_height` | `u64` | `1440000` | Height from which a validator's block reward is credited to its operator wallet instead of the node identity (`0` = never) |
 | `jail_escalation_height` | `u64` | `1569600` | Height from which consecutive jails last 1, 2, 4, 8, 16, 24 epochs instead of always one (`0` = never) |
 | `bench_height` | `u64` | `1569600` | Height from which a validator that missed 3 leader slots in an epoch (misses ≥ a tenth of its proposals) leaves the leader rotation until the epoch boundary (`0` = never) |
+| `restart_grace_height` | `u64` | `3720600` | Height from which a validator is jailed only on its second bad epoch in a row; epochs without leader slots do not break the run. Absent from the canonical file: `0` there means the chain's built-in height, 3,720,600 on chain 131071 |
+| `delegator_share_height` | `u64` | `3720600` | Height from which delegators earn `D / (S + D)` of their validator's block reward minus commission (S self-stake, D delegations). Absent from the canonical file: `0` there means the chain's built-in height, 3,720,600 on chain 131071 |
 
 #### `token_economics`: Rewards & Supply
 
@@ -438,7 +442,7 @@ Consensus-critical: identical on every node; the installer refreshes it from the
 | `price_scale_height` / `price_rescales` | `u64` / `[[market, scale]]` | `0` / `[]` | Testnet: `1569600`, `[[1,100],[4,100],[5,100]]`: MRSN, SOL and ARB rescaled to `priceScale` 100 ($0.01 ticks) in place |
 | `frame_caller_height` | `u64` | `0` | Testnet: `1605600`. Precompiles authorise the calling frame (`msg.sender`) from this height |
 | `settlement_height` | `u64` | `0` | Testnet: `1605600`. One collateral unit = one MRSN, PnL settlement, margin enforcement and keeper liquidations from this height |
-| `settlement_initial_margin_bps` / `settlement_maintenance_margin_bps` | `u64` | `1000` / `500` | Margins that apply from `settlement_height` (10% / 5%) |
+| `settlement_initial_margin_bps` / `settlement_maintenance_margin_bps` | `u64` | `0` / `0` | Testnet: `1000` / `500`. Margins that apply from `settlement_height` (10% / 5% on the testnet) |
 | `allow_unsigned_orders_rpc` | `bool` | `false` | Accept unsigned order mutations over RPC (devnets only; the public testnet requires signed transactions) |
 
 #### `bridge`: Cross-Domain Bridge
@@ -607,12 +611,10 @@ Understanding node log messages helps diagnose issues quickly.
 
 | Log Message | Meaning | Action |
 |------------|---------|--------|
-| `RESTORED STATE ROOT MISMATCH` | The restored state does not match the head block | Re-run the installer with `--reset-state`, unless you just did on `8c497bb`: then the head block's producer has not reset yet (see *Troubleshooting*), nothing to do |
-| `imported-block local state-root recompute differs from canonical` | A block's producer computed a different state root than your node | Nothing, while some validators have not reset since the 30 Sep 2026 release |
-| `slashing evidence detected kind=double_sign …` | A validator signed two blocks at one height | Nothing to do on a full node; the equivocating validator is slashed |
-| `liveness watchdog: head stalled … exiting` | Head unchanged for 5 min while the network is ≥ 60 blocks ahead | The service restarts and re-syncs itself; if it repeats, send `journalctl -u mersennet -n 300` via the feedback form |
+| `RESTORED STATE ROOT MISMATCH` | The restored state does not match the head block | Re-run the installer with `--reset-state`, unless you just did: then the head block's producer computed a different state root (see *Frequently asked*), nothing to do |
+| `imported-block local state-root recompute differs from canonical` | A block's producer computed a different state root than your node | Nothing: your node keeps the network's state and follows the chain |
 | `head not advancing, but no evidence the network is ahead` | Either the whole network is paused or this node has no peers and no reference RPC | Check `Peers` in `mersennet-check` and the explorer |
-| `head has not advanced while the network moved on` | The watchdog restarted the node (`systemctl show mersennet -p NRestarts`) | Nothing, unless it repeats; then send the log through the feedback form |
+| `head has not advanced while the network moved on` | Head unchanged for 5 min while the network is ≥ 60 blocks ahead: the watchdog restarted the node (`systemctl show mersennet -p NRestarts`) | Nothing, unless it repeats; then send `journalctl -u mersennet -n 300` through the feedback form |
 
 ### Error Messages
 
@@ -622,6 +624,7 @@ Understanding node log messages helps diagnose issues quickly.
 | `invalid address hex` | Malformed address in genesis config | Fix the hex address in config.json |
 | `signing failed` | Node key corrupted or missing | Restore from backup or regenerate identity |
 | `state lock poisoned` | Internal state corruption (panic recovery) | Restart the node; report if persistent |
+| `INTERRUPTED COMMIT: the last block commit did not complete` | The node was stopped in the middle of a block write (an out-of-memory kill, a crash or a hard restart) and exits with code 78 | Nothing on an installed node: `mersennet-heal` restores the latest snapshot and starts it again. Otherwise re-run the installer with `--reset-state` |
 
 ## Monitoring Setup
 
@@ -633,16 +636,14 @@ Mersennet exposes Prometheus-compatible metrics at the `/metrics` endpoint on th
 |--------|------|-------------|
 | `mersennet_up` | Gauge | Node liveness (always 1 while running) |
 | `mersennet_height` | Gauge | Latest committed block height |
-| `mersennet_blocks_produced_total` | Counter | Total blocks produced |
-| `mersennet_block_gas_used` | Gauge | Gas consumed in latest block |
-| `mersennet_block_tx_count` | Gauge | Transaction count in latest block |
-| `mersennet_block_execution_seconds` | Histogram | Block execution duration |
-| `mersennet_base_fee_wei` | Gauge | Current EIP-1559 base fee |
-| `mersennet_consensus_rounds` | Counter | Total consensus rounds |
-| `mersennet_consensus_finalized` | Counter | Total blocks finalized |
-| `mersennet_validators_active` | Gauge | Active validator count |
-| `mersennet_total_stake` | Gauge | Total staked MRSN |
-| `mersennet_slashing_events` | Counter | Slashing events by kind |
+| `mersennet_bft_finalized_total` | Counter | Blocks this node has seen finalized by a 2/3 stake quorum (the network's finality) |
+| `mersennet_blocks_produced_total` | Counter | Blocks this node produced (producer only) |
+| `mersennet_block_gas_used` | Gauge | Gas consumed in this node's latest produced block (producer only) |
+| `mersennet_block_tx_count` | Gauge | Transaction count in this node's latest produced block (producer only) |
+| `mersennet_block_execution_seconds` | Histogram | Block production duration (producer only) |
+| `mersennet_base_fee_wei` | Gauge | EIP-1559 base fee at this node's latest produced block (producer only) |
+| `mersennet_validators_active` | Gauge | Active validator count (producer only) |
+| `mersennet_total_stake` | Gauge | Total stake of the active set, in MRSN (producer only) |
 | `mersennet_mempool_size` | Gauge | Current mempool transaction count |
 | `mersennet_mempool_rejected` | Counter | Rejected transactions by reason |
 | `mersennet_rpc_requests` | Counter | RPC requests by method |
@@ -652,6 +653,8 @@ Mersennet exposes Prometheus-compatible metrics at the `/metrics` endpoint on th
 | `mersennet_orders_filled` | Counter | Orders fully filled |
 | `mersennet_trades_executed` | Counter | Trade fills executed |
 | `mersennet_markets_active` | Gauge | Active markets count |
+
+Metrics marked *producer only* appear only on a node that produces blocks (a validator in the active set), from its first block after a start; a full node does not export them. A producing node also exports `mersennet_consensus_*` and `mersennet_slashing_events` counters from an internal check of its own block: they do not measure the network's finality, use `mersennet_bft_finalized_total`.
 
 ### Prometheus Configuration
 
@@ -674,7 +677,7 @@ scrape_configs:
 Connect Grafana to your Prometheus instance and create dashboards for:
 
 - **Block Production**: Height over time, block execution duration, gas usage trends
-- **Consensus Health**: Finalization rate, consensus rounds, active validators
+- **Consensus Health**: Finalization rate (`mersennet_bft_finalized_total`), and on a validator its produced blocks and the active validator count
 - **Mempool**: Pool size, rejection rate, gas price distribution
 - **Network**: Peer count, P2P message rates
 - **MersennetOrders**: Order submission rate, fill rate, active markets
@@ -713,20 +716,6 @@ groups:
         annotations:
           summary: "Mempool approaching capacity"
 
-      - alert: SlashingEvent
-        expr: increase(mersennet_slashing_events[5m]) > 0
-        labels:
-          severity: critical
-        annotations:
-          summary: "Validator slashing event detected"
-
-      - alert: ConsensusTimeouts
-        expr: increase(mersennet_consensus_rounds[5m]) - increase(mersennet_consensus_finalized[5m]) > 10
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "High number of consensus timeouts"
 ```
 
 ## Backup and Restore
@@ -739,7 +728,7 @@ Paths below follow the canonical config (relative to the node's working director
 |------|----------|-----------|
 | `keys/node_key.json` | Node identity keypair (validator signing key) | **Yes**, loss means new identity |
 | `data/peers.json` | Known peer addresses | No, peers rediscovered on restart |
-| `data/state/` | Full chain state (accounts, storage, blocks) | Yes; loss is fixed by re-running the installer with `--reset-state` (snapshot restore, about a minute) |
+| `data/state/` | Full chain state (accounts, storage, blocks) | Yes; loss is fixed by re-running the installer with `--reset-state` (snapshot restore, 10 to 20 minutes) |
 | `config.json` | Node configuration | Yes, keep in version control |
 
 ### Backup Procedure
@@ -775,7 +764,7 @@ sudo systemctl start mersennet
 ```
 
 :::caution
-Never run two nodes with the same `node_key.json` simultaneously: this may trigger double-sign slashing.
+Never run two nodes with the same `node_key.json` simultaneously: both would sign blocks as the same validator (double-signing, for which penalties are planned before mainnet).
 :::
 
 ## Troubleshooting
@@ -797,7 +786,6 @@ Never run two nodes with the same `node_key.json` simultaneously: this may trigg
 |---------|-------|----------|
 | No `block produced` logs | Not registered as validator | Stake MRSN and verify your node key matches |
 | Only importing blocks | Node is syncing | Wait for sync to complete to chain tip |
-| `consensus timeout` repeated | Network partition or clock drift | Check peers list; sync system clock with NTP |
 
 #### Peer connection issues
 
