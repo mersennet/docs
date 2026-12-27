@@ -11,7 +11,7 @@ This page covers the **transparent** surface (`eth_*` / `mersennet_*` / `mersenn
 
 ## Installation
 
-The SDK is public on GitHub ([mersennet/sdk-go](https://github.com/mersennet/sdk-go), MIT), released as [v0.1.0](https://github.com/mersennet/sdk-go/releases/tag/v0.1.0) and indexed on [pkg.go.dev](https://pkg.go.dev/github.com/mersennet/sdk-go):
+The SDK is public on GitHub ([mersennet/sdk-go](https://github.com/mersennet/sdk-go), MIT), latest release [v0.1.1](https://github.com/mersennet/sdk-go/releases/tag/v0.1.1), indexed on [pkg.go.dev](https://pkg.go.dev/github.com/mersennet/sdk-go):
 
 ```bash
 go get github.com/mersennet/sdk-go@latest
@@ -101,7 +101,7 @@ Read the live CLOB through the `Orders` client:
 ```go
 orders := mersennet.NewOrders(provider)
 
-// Market 1 = MRSN. On-chain price = human price × PriceScale (100 on MRSN/SOL/ARB, 1 on BTC/ETH); sizes are integer lots.
+// Market 1 = MRSN. On-chain price = human price × PriceScale (100 on MRSN/SOL, 10,000 on ARB, 1 on BTC/ETH); sizes are integer lots.
 // Both sides are sorted by ascending price: best bid is the LAST bid,
 // best ask is the FIRST ask.
 book, err := orders.GetOrderBook(1)
@@ -169,7 +169,7 @@ fmt.Println("tx:", txHash) // the order is placed when this transaction mines
 | `GetBlockByHash(hash, includeTxs)` | Block by hash |
 | `GetTransaction(hash)` | Transaction by hash |
 | `GetBalance(address)` | Native MRSN balance |
-| `ViewBalances(req)`, `ViewPositions(req)`, `ViewOrders(req)` | Grant-gated reconstruction reads (`mersennet_view*`; return `-32605` until the privacy hard fork) |
+| `ViewBalances(grantID, limit, cursorHex)`, `ViewPositions(grantID)`, `ViewOrders(grantID)` | Grant-gated reconstruction reads (`mersennet_view*`; return `-32605` until the privacy hard fork) |
 | `ViewGrantStatus(grantIdHex)` | Status of a viewing grant |
 | `GetCodeAttestation(address)` | Code-publication attestation for a contract, or nil |
 | `GetNonce(address)` | Account nonce |

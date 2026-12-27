@@ -28,7 +28,7 @@ By the end of this tutorial you will have:
 
 - Node.js 20+ (the SDK targets modern `fetch` and `bigint`).
 - Testnet MRSN from the [faucet](/getting-started/faucet/).
-- The SDK: `npm install github:mersennet/sdk-ts#semver:^0.1` (public, MIT, v0.1.0; npm publication as `@mersennet/sdk` is pending).
+- The SDK: `npm install @mersennet/sdk` (public, MIT, published on npm; current version 0.1.3).
 
 :::tip[When a call fails]
 Every RPC error code Mersennet returns is catalogued in the [error reference](/developers/rpc/errors/). Keep it open: the codes are specific, and the `data` field usually names the exact problem.
@@ -234,11 +234,11 @@ const portfolio = client.reconstructBalances({ spentNullifiers });
 console.log('Spendable:', portfolio.perAsset, 'unspent notes:', portfolio.unspentNoteCount);
 ```
 
-When your order fills, a new note appears in the scan and your reconstructed balance moves: that's settlement, observed entirely client-side. For the public side of the same event, subscribe to `newClearingPrice` or `BatchAuctionResults` over WebSocket (`wss://rpc.mersennet.com`). The full workflow, including nullifier tracking, is covered in [Note scanning & wallet reconstruction](/privacy/note-scanning/).
+When your order fills, a new note appears in the scan and your reconstructed balance moves: that's settlement, observed entirely client-side. For the public side of the same event, the node defines the `newClearingPrice` and `BatchAuctionResults` WebSocket topics; the public endpoint (`wss://rpc.mersennet.com`) accepts them but does not deliver them today (see [WebSocket subscriptions](/developers/rpc/methods/#websocket-subscriptions)). The full workflow, including nullifier tracking, is covered in [Note scanning & wallet reconstruction](/privacy/note-scanning/).
 
 ## Step 6: Verify the chain
 
-You've trusted the RPC node for six steps. Now stop. Every Mersennet block carries a state-transition proof object for the whole transition (your shield, your order, the auction that matched it). On the public testnet it comes from the development prover (`proverMode: "development"`, no real SP1 proving yet); in production it is an SP1 proof:
+You've trusted the RPC node for six steps. Now stop. Every Mersennet block carries a state-transition proof object for the whole transition (your shield, your order, the auction that matched it). On the public testnet it comes from the development prover (`proverMode: "development"`, no real SP1 proving yet); in production it is an SP1 proof. The RPC serves these proofs only for about the last 2,000 blocks, so fetch them while they are recent:
 
 ```bash title="fetch-state-proof.sh"
 curl -X POST https://rpc.mersennet.com \

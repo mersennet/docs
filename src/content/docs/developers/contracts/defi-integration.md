@@ -1,6 +1,6 @@
 ---
 title: "DeFi Integration"
-description: "Integrate DeFi contracts with Mersennet: trade on the native order book from Solidity, with deployed contract addresses and examples."
+description: "Reference for integrating a Uniswap V2-style AMM (Mersennet Swap) on Mersennet: swaps, liquidity and price queries through a Router. The AMM router and factory are not deployed on this testnet."
 ---
 
 :::caution[AMM contracts not deployed on the current testnet]

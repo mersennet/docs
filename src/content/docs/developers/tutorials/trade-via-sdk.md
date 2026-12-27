@@ -19,7 +19,7 @@ Every write is a **wallet-signed transaction** to the precompile, submitted with
 :::
 
 :::note[Prices are scaled]
-On-chain prices are `human price × priceScale`. MRSN, SOL and ARB carry `priceScale = 100` ($0.01 ticks) since block 1,569,600; BTC and ETH are still 1 (integer prices). Read the scale from `getMarkets` and convert with `toChainPrice`, as below, rather than assuming integers.
+On-chain prices are `human price × priceScale`. MRSN and SOL carry `priceScale = 100` ($0.01 ticks) since block 1,569,600; ARB carries `priceScale = 10000` ($0.0001 ticks) since block 3,102,100; BTC and ETH are still 1 (integer prices). Read the scale from `getMarkets` and convert with `toChainPrice`, as below, rather than assuming integers.
 :::
 
 ## TypeScript
@@ -312,7 +312,7 @@ curl -s https://rpc.mersennet.com -X POST -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":3,"method":"mersennet_orders_getOrderBook","params":["0x1"]}'
 ```
 
-Fills are on-chain `trade` events: the transaction is on the [explorer](https://explorer.mersennet.com) under your address, and `mersennet_getDomainEvents` or the `MersennetOrdersTrades` WebSocket topic stream them. Full method documentation: [RPC Methods → MersennetOrders](/developers/rpc/methods/#mersennetorders-clob-methods).
+Fills are on-chain `trade` events: the transaction is on the [explorer](https://explorer.mersennet.com) under your address, the `MersennetOrdersTrades` WebSocket topic streams them, and `mersennet_getDomainEvents` returns them for the node's last ~2,048 blocks (older blocks are skipped). Full method documentation: [RPC Methods → MersennetOrders](/developers/rpc/methods/#mersennetorders-clob-methods).
 
 ## Where to go next
 

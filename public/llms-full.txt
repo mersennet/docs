@@ -2259,7 +2259,7 @@ await window.ethereum.request({
 
 - Show the fee from `eth_estimateGas` and the base fee. Hide the tip field, or set it to 0.
 - Mark the network as a testnet and do not show a fiat value for MRSN.
-- Calls to `0x0000000000000000000000000000000000000100` (order book) and `0x0000000000000000000000000000000000000400` (staking) are native precompiles. A refused call reverts with a readable reason your wallet can show.
+- Calls to `0x0000000000000000000000000000000000000100` (order book) and `0x0000000000000000000000000000000000000400` (staking) are native precompiles. A refused call reverts with a readable reason your wallet can show, except a refused `withdrawCollateral`, `withdrawTokenCollateral` or `liquidate`: those succeed and return `false`, and nothing moves ([details](/developers/rpc/errors/#order-book-mersennet_orders_)).
 - For batched balance reads use Multicall3, listed in [Deployed Contracts](/resources/contracts/).
 
 ## Custody, payments and exchanges
@@ -2313,7 +2313,7 @@ Orders, cancels, deposits and withdrawals are signed transactions to the order b
 
 1. Claim test MRSN from the faucet and deposit part of it as collateral.
 2. Follow [Trade via SDK](/developers/tutorials/trade-via-sdk/) for a full round trip in TypeScript, Python or Go.
-3. Subscribe to trades and the book over WebSocket with `mersennet_subscribe` ([topics](/developers/rpc/overview/#endpoints)).
+3. Subscribe to trades over WebSocket with `mersennet_subscribe` `MersennetOrdersTrades` ([topics](/developers/rpc/overview/#endpoints)). The public endpoint does not push book updates: poll `mersennet_orders_getOrderBook`, or use the `orderbook:<id>` channel of the trade feed at `wss://trade.mersennet.com/ws`.
 
 Read prices with the market's `priceScale` (`GET /api/v1/markets`): an on-chain price is the human price times that number. A separate trading key can place and cancel orders for your account without being able to withdraw ([agent delegation](/architecture/order-book/)).
 
@@ -2321,7 +2321,7 @@ Read prices with the market's `priceScale` (`GET /api/v1/markets`): an on-chain 
 
 - **Contracts:** Hardhat and Foundry work as they are: [Hardhat](/developers/quick-start/hardhat/), [Foundry](/developers/quick-start/foundry/).
 - **SDKs:** [JavaScript](/developers/sdks/javascript/), [Python](/developers/sdks/python/) and [Go](/developers/sdks/go/).
-- **Indexers:** follow `newHeads` over WebSocket and treat blocks above `finalized` as replaceable.
+- **Indexers:** read blocks with `eth_getBlockByNumber` (a `newHeads` subscription is a good signal that one arrived, but its `parentHash` is not the parent's real hash, so it cannot detect a replaced block; a coming release fixes this) and treat blocks above `finalized` as replaceable.
 - **Your own node:** one command on a Linux server, x86-64 or ARM64: [Run a Node](/validators/run-a-node/).
 
 ## Before you ship
@@ -2928,9 +2928,11 @@ JSON-RPC 2.0 envelope:
 |------|-------|-----|
 | `-32604` | Unsigned mutation disabled | Unsigned `mersennet_orders_*` mutations are disabled on this node; submit a signed transaction to the precompile at `0x…0100`. |
 
-CLOB and staking business errors (unknown market, bad tick/lot size, insufficient collateral, withdrawal exceeds equity, not the order's owner, …) are **reverts with a reason** from block 1,969,200 (Tue 29 Sep 2026, afternoon to evening UTC; live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades)): the transaction fails with `Error(string)` output carrying the precompile's message, and only the call's base gas (20,000) plus the intrinsic cost is charged; the rest is refunded, like a Solidity `require`. `eth_call` and `eth_estimateGas` report the same refusal as a code `3` error (`execution reverted: unknown market`, revert bytes in `data`), so a client can simulate an order and show the reason before sending it (the trade terminal does). Older node releases returned the revert bytes as the `result` of `eth_call` and a gas figure from `eth_estimateGas`; `mersennet_call` keeps that older answer. Before that block a refused call is a precompile *halt*: empty output and the whole gas limit consumed.
+CLOB and staking business errors (unknown market, bad tick/lot size, insufficient collateral, not the order's owner, …) are **reverts with a reason** from block 1,969,200 (passed at 16:40 UTC on Tue 29 Sep 2026): the transaction fails with `Error(string)` output carrying the precompile's message, and only the call's base gas (20,000) plus the intrinsic cost is charged; the rest is refunded, like a Solidity `require`. `eth_call` and `eth_estimateGas` report the same refusal as a code `3` error (`execution reverted: unknown market`, revert bytes in `data`), so a client can simulate an order and show the reason before sending it (the trade terminal does). Older node releases returned the revert bytes as the `result` of `eth_call` and a gas figure from `eth_estimateGas`; `mersennet_call` keeps that older answer. Before that block a refused call is a precompile *halt*: empty output and the whole gas limit consumed.
 
-Reason strings (verbatim): `unknown market`, `market is halted`, `size must be > 0`, `fok not fillable`, `insufficient collateral for initial margin`, `insufficient equity`, `withdrawal would bring equity below maintenance margin`, `caller does not own this order`, `post-only order would cross the book`, `post-only/expiry flags require GTC time-in-force`, `market symbol already exists`, `invalid market parameters`, `token is not a registered collateral asset`, `account is not liquidatable`, plus the agent-delegation and calldata messages (`invalid agent address`, `missing marketId`, `invalid TimeInForce value`, …).
+Three calls are the exception and do **not** revert: a refused `withdrawCollateral`, `withdrawTokenCollateral` or `liquidate` (a withdrawal larger than the collateral or one that would leave the account below maintenance margin, an unknown token, an account that is not liquidatable) succeeds and returns `false`. The transaction is mined with status 1 and nothing moves, so simulate it with `eth_call` first (the `result` is the encoded `false`) or check the collateral afterwards.
+
+Reason strings (verbatim): `unknown market`, `market is halted`, `size must be > 0`, `fok not fillable`, `insufficient collateral for initial margin`, `caller does not own this order`, `post-only order would cross the book`, `post-only/expiry flags require GTC time-in-force`, `market symbol already exists`, `invalid market parameters`, `token is not a registered collateral asset` (from `depositTokenCollateral`), plus the agent-delegation and calldata messages (`invalid agent address`, `missing marketId`, `invalid TimeInForce value`, …).
 
 ## Privacy / shielded
 
@@ -2941,7 +2943,7 @@ Reason strings (verbatim): `unknown market`, `market is halted`, `size must be >
 
 :::tip[Debugging checklist]
 1. Wrong network? `eth_chainId` should return `0x1ffff` (testnet) or `0x1fff` (mainnet).
-2. Stale nonce? `eth_getTransactionCount(addr, "pending")`.
+2. Stale nonce? `eth_getTransactionCount(addr, "pending")` returns the nonce of the mined state: the tag is ignored and transactions still waiting in the mempool are not counted. When you send several transactions in a row, count the nonce locally.
 3. Shielded call failing? Confirm privacy activation by checking whether shielded mutations return `-32605` ("shielded methods are disabled until the privacy hard fork activates"); that indicates the fork has not activated.
 :::
 
@@ -3056,7 +3058,7 @@ curl -X POST https://rpc.mersennet.com \
 ```
 
 :::note
-`eth_feeHistory` returns an empty `reward` array (Mersennet has no priority tips). Some fee-estimation tooling doesn't expect this. Pin a fixed `gasPrice` if estimation misbehaves.
+`eth_feeHistory` returns an empty `reward` array (Mersennet has no priority tips), and the last `baseFeePerGas` entry (the one for the next block) reads `0x1`. The real floor is 1 gwei (`0x3b9aca00`), as the other entries show. Some fee-estimation tooling doesn't expect this: read the fee with `eth_gasPrice`, or pin a fixed `gasPrice` of at least 1 gwei.
 :::
 
 ---
@@ -3214,7 +3216,7 @@ A call that would revert returns the same code `3` error as `eth_call` (no estim
 Returns block by block number.
 
 :::note
-Public nodes keep every block on disk and serve any height. `eth_getBlockByHash`, `eth_getTransactionByHash` and `eth_getTransactionReceipt` are backed by a persisted hash index over the same history. Nodes bootstrapped from a state snapshot hold blocks from their snapshot height onwards.
+Public nodes keep every block on disk and serve any height from block 1; the genesis block (block 0) is not served and returns `null`. `eth_getBlockByHash`, `eth_getTransactionByHash` and `eth_getTransactionReceipt` are backed by a persisted hash index over the same history. Nodes bootstrapped from a state snapshot hold blocks from their snapshot height onwards.
 :::
 
 After privacy activation, this method remains public only for
@@ -3226,7 +3228,7 @@ full transaction metadata is not part of the post-fork public surface.
 1. `blockNumber`: Block number (hex), or a tag:
    - `"latest"` (or `"pending"`): the node's head;
    - `"finalized"` (or `"safe"`): the highest block a 2/3 stake quorum has finalized. It is never undone, so indexers and anything that counts points should follow it instead of the head: after a network split heals, a node on the side that lost replaces its unfinalized blocks. Until the node has seen a quorum (right after it starts), the answer is error `-32602` "finalized block not found";
-   - `"earliest"`: block 0.
+   - `"earliest"`: block 0, which public nodes do not serve (the answer is `null`); block 1 is the oldest block they return.
 2. `fullTransactions`: `true` for full tx objects, `false` for hashes only
 
 ```bash
@@ -3335,7 +3337,7 @@ surface because receipt metadata and logs remain private.
     "to": "0x...",
     "gasUsed": "0x...",
     "cumulativeGasUsed": "0x...",
-    "effectiveGasPrice": "0x1",
+    "effectiveGasPrice": "0x3b9aca00",
     "logs": [],
     "logsBloom": "0x...",
     "type": "0x0",
@@ -3359,7 +3361,7 @@ Returns logs matching a filter.
 ```bash
 curl -X POST https://rpc.mersennet.com \
   -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","method":"eth_getLogs","params":[{"fromBlock":"0x184b00","toBlock":"latest","address":"0xA44B23d1D0C0133dA71DeCe399d5d5aDE6DD22d1"}],"id":1}'
+  -d '{"jsonrpc":"2.0","method":"eth_getLogs","params":[{"fromBlock":"0x561000","toBlock":"0x5617cf","address":"0xA44B23d1D0C0133dA71DeCe399d5d5aDE6DD22d1"}],"id":1}'
 ```
 
 ---
@@ -3515,38 +3517,45 @@ Destroys a filter. Returns `true` if the filter existed.
 
 Subscriptions are the only methods served over `wss://rpc.mersennet.com` (everything else over WebSocket returns `-32601 WS: method not supported`). A node you run yourself needs `ws.enabled = true` and listens on port 8546.
 
+:::caution[What the public endpoint delivers today]
+From `wss://rpc.mersennet.com` only three subscriptions deliver events: `newHeads`, `newPendingTransactions` and `MersennetOrdersTrades`. Every other topic below (`logs`, `MersennetOrdersBook`, `BatchAuctionResults`, `newShieldedRoot`, `newClearingPrice`, `newAuctionSettled`, `newStateProof`) is accepted and returns a subscription id, but delivers nothing from the public endpoint. For logs, poll `eth_getLogs` (at most 2,000 blocks per call). A coming release delivers logs and real parent hashes.
+:::
+
 ### eth_subscribe
 
 **Parameters:** `subscriptionType` (`"newHeads"`, `"newPendingTransactions"`, `"logs"`) and, for `logs`, an optional filter `{ address?, topics? }`.
 
 **Returns:** a subscription id; events arrive as `eth_subscription` notifications with `{ subscription, result }`.
 
+- `newHeads`: one notification per block. Its `parentHash` is not the parent's real hash, so it cannot detect a replaced block: read the block with `eth_getBlockByNumber` (whose `parentHash` is correct) when you need it.
+- `newPendingTransactions`: a transaction is announced only once it is in a block, not while it waits in the mempool, and the id it sends is not the transaction hash. To list a block's transactions, call `eth_getBlockByNumber` with full transactions.
+- `logs`: accepted, but the public endpoint delivers nothing today (see above).
+
 ```json
 {"jsonrpc":"2.0","id":1,"method":"eth_subscribe","params":["newHeads"]}
-{"jsonrpc":"2.0","id":2,"method":"eth_subscribe","params":["logs",{"address":"0xA44B23d1D0C0133dA71DeCe399d5d5aDE6DD22d1"}]}
 ```
 
 `eth_unsubscribe` takes the subscription id and returns `true`.
 
 ### mersennet_subscribe
 
-Order-book and proof topics. The second parameter is a market id (integer or hex) where shown; where it is optional, omitting it streams every market.
+Order-book and proof topics. The second parameter is a market id (integer or hex) where shown; where it is optional, omitting it streams every market. From the public endpoint only `MersennetOrdersTrades` delivers today; the others are accepted but deliver nothing there.
 
 | Topic | Params | Event |
 |-------|--------|-------|
 | `MersennetOrdersTrades` | `[topic, marketId?]` | each fill: `{ taker, maker, market_id, side, price, size }`; price and size as decimal strings in chain units (divide the price by `priceScale`) |
 | `MersennetOrdersBook` | `[topic, marketId]` | reserved: accepted but not emitted by node 0.7.0; poll `mersennet_orders_getOrderBook` |
-| `BatchAuctionResults` | `[topic, marketId?]` | batch-auction clearing results (privacy hard fork mode) |
-| `newShieldedRoot` | `[topic]` | new shielded state root, every block |
-| `newClearingPrice` | `[topic, marketId?]` | uniform clearing price per tick (privacy hard fork mode) |
-| `newAuctionSettled` | `[topic, marketId?]` | auction settlement (privacy hard fork mode) |
-| `newStateProof` | `[topic]` | a new state-transition proof was attached to a block |
+| `BatchAuctionResults` | `[topic, marketId?]` | batch-auction clearing results (privacy hard fork mode); not delivered by the public endpoint today |
+| `newShieldedRoot` | `[topic]` | new shielded state root; not delivered by the public endpoint today |
+| `newClearingPrice` | `[topic, marketId?]` | uniform clearing price per tick (privacy hard fork mode); not delivered by the public endpoint today |
+| `newAuctionSettled` | `[topic, marketId?]` | auction settlement (privacy hard fork mode); not delivered by the public endpoint today |
+| `newStateProof` | `[topic]` | a new state-transition proof was attached to a block; not delivered by the public endpoint today |
 
 ```json
 {"jsonrpc":"2.0","id":3,"method":"mersennet_subscribe","params":["MersennetOrdersTrades", 1]}
 ```
 
-`mersennet_unsubscribe` takes the subscription id. The trade terminal's own feed (`wss://trade.mersennet.com/ws`) adds tickers, candles and account channels on top of these. See [Mersennet Trade](/ecosystem/trade/#rest-and-websocket-api).
+`mersennet_unsubscribe` takes the subscription id. The trade terminal's own feed (`wss://trade.mersennet.com/ws`) is a separate service with the channels `blocks`, `ticker:<marketId>`, `orderbook:<marketId>`, `trades:<marketId>` and `trades:followed:<address>`. See [Mersennet Trade](/ecosystem/trade/#rest-and-websocket-api).
 
 ---
 
@@ -3618,7 +3627,7 @@ Returns the client version string.
 **Response:**
 
 ```json
-{ "jsonrpc": "2.0", "id": 1, "result": "Mersennet/0.7.0-f67d812" }
+{ "jsonrpc": "2.0", "id": 1, "result": "Mersennet/0.7.0-4550b8b" }
 ```
 
 ---
@@ -3774,7 +3783,9 @@ curl -X POST https://rpc.mersennet.com \
     "jailMinSlots": 5,
     "rewardsToOperatorHeight": 1440000,
     "jailEscalationHeight": 1569600,
-    "benchHeight": 1569600
+    "benchHeight": 1569600,
+    "restartGraceHeight": 3720600,
+    "delegatorShareHeight": 3720600
   },
   "height": 1592678,
   "epoch": 884,
@@ -3799,7 +3810,8 @@ curl -X POST https://rpc.mersennet.com \
       "missedSlots": 0,
       "totalProposed": 812,
       "timesJailed": 0,
-      "benched": false
+      "benched": false,
+      "lastEpochBad": false
     }
   ]
 }
@@ -3812,9 +3824,11 @@ curl -X POST https://rpc.mersennet.com \
 | `epoch`, `nextEpochAt` | Current epoch index and the height of the next boundary (`epochBlocks` multiples) |
 | `activeSet` | Identities producing blocks this epoch (sorted); `consensusValidators` is the engine's view and should match |
 | `status` | `pending` (registered this epoch), `active`, `standby` (eligible, ranked below `maxValidators`), `jailed`, `exiting` |
-| `proposedSlots` / `missedSlots` | Leader-slot accounting for the **current** epoch; a miss share above `jailMissBps` with at least `jailMinSlots` slots jails the validator for the next epoch (consecutive jails escalate 1, 2, 4… epochs from `jailEscalationHeight`; `timesJailed` is then the consecutive count) |
+| `proposedSlots` / `missedSlots` | Leader-slot accounting for the **current** epoch. An epoch is bad when the miss share is above `jailMissBps` with at least `jailMinSlots` slots (or the validator was benched). Since `restartGraceHeight` (block 3,720,600) a bad epoch jails the validator only if its previous judged epoch was also bad; before it, one bad epoch was enough. Consecutive jails escalate 1, 2, 4, 8, 16, then 24 epochs (from `jailEscalationHeight`; `timesJailed` is then the consecutive count) |
+| `lastEpochBad` | `true` when the validator's last judged epoch was bad, so one more bad epoch jails it |
 | `benched` | `true` when the validator missed 3 leader slots this epoch (misses ≥ a tenth of its proposals) and is out of the leader rotation until the boundary (from `benchHeight`); it still votes |
 | `selfStake`, `delegated`, `votingStake` | Wei, hex-encoded; ranking uses `votingStake` |
+| `restartGraceHeight`, `delegatorShareHeight` | In `params`. From `restartGraceHeight` a validator is jailed only on its second bad epoch in a row; from `delegatorShareHeight` delegators earn D / (S + D) of their validator's reward after commission (S its self-stake, D the delegations) |
 
 ---
 
@@ -3837,7 +3851,7 @@ curl -X POST http://127.0.0.1:8545 \
   "identity": "0x47a51113b276a74a624b1a245e07663a5af73e5c",
   "operator": "0x6dd9bb44ddfaba76d8868915d6fe80c3f8a932ec",
   "registrationProof": "0x…65 bytes…",
-  "version": "Mersennet/0.7.0-f67d812"
+  "version": "Mersennet/0.7.0-4550b8b"
 }
 ```
 
@@ -3847,17 +3861,21 @@ curl -X POST http://127.0.0.1:8545 \
 
 ### mersennet_getDomainEvents
 
-Returns domain events (CLOB fills, bridge operations, validator changes) for a block range.
+Returns domain events for a block range. The domains are `mersennet_orders` (CLOB: `market_added`, `order_submitted`, `order_cancelled`, `trade`, `margin_params_updated`, `collateral_deposited`, `liquidation`, `agent_set`, `agent_revoked`), `bridge` and `shielded`; there are no validator events.
+
+The node answers only from the blocks it holds in memory, about the last 2,048: older blocks in the range are skipped without an error. To read older history, use `eth_getLogs` or an indexer.
 
 **Parameters:**
 
-1. `filterObject`: `{ fromBlock, toBlock, domain?, kind? }`
+1. `filterObject`: `{ fromBlock, toBlock, domain?, kind? }` (heights in hex, or `"latest"`)
 
 ```bash
 curl -X POST https://rpc.mersennet.com \
   -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","method":"mersennet_getDomainEvents","params":[{"fromBlock":"0x0","toBlock":"latest"}],"id":1}'
+  -d '{"jsonrpc":"2.0","method":"mersennet_getDomainEvents","params":[{"fromBlock":"latest","toBlock":"latest","domain":"mersennet_orders","kind":"trade"}],"id":1}'
 ```
+
+To look further back, set `fromBlock` to a height no more than about 2,048 blocks below the head.
 
 ---
 
@@ -3919,7 +3937,7 @@ List every CLOB market (genesis-seeded and permissionlessly created), sorted by 
 }
 ```
 
-`priceScale`: on-chain prices for the market are **human price × priceScale** (1 = integer prices). MRSN, SOL and ARB have carried `priceScale = 100` since block 1,569,600 (Sat 19 Sep 2026), so the `lastPrice` above (`0x2d11` = 11537) means \$115.37 and the finest tick is \$0.01; before that height the same market reported `priceScale: 1` and integer-dollar prices. Sizes are unchanged and notional = price × size ÷ priceScale. Read it from this method rather than assuming integers.
+`priceScale`: on-chain prices for the market are **human price × priceScale** (1 = integer prices). MRSN and SOL have carried `priceScale = 100` since block 1,569,600 (Sat 19 Sep 2026), so the `lastPrice` above (`0x2d11` = 11537) means \$115.37 and the finest tick is \$0.01; before that height the same markets reported `priceScale: 1` and integer-dollar prices. ARB carries `priceScale = 10000` (\$0.0001 ticks) since block 3,102,100 (100 from block 1,569,600 until then). BTC and ETH are 1. Sizes are unchanged and notional = price × size ÷ priceScale. Read it from this method rather than assuming integers.
 
 ---
 
@@ -4055,7 +4073,7 @@ Get all open orders for a specific address.
 
 ### mersennet_orders_getProtocol
 
-Every CLOB consensus switch and live parameter in one call: `switches` (`agentDelegationHeight`, `frameCallerHeight`, `priceScaleHeight`, `settlementHeight`), the `*Active` flags at the head, `initialMarginBps` / `maintenanceMarginBps` as enforced now, `weiPerCollateralUnit` (1 before the settlement switch, 10¹⁸ after), `insuranceFund`, `badDebt`, and each market's `priceScale`. Clients should read this instead of hard-coding heights. It also carries `settlementInitialMarginBps` / `settlementMaintenanceMarginBps` (the margins that apply from `settlementHeight`: 1000 / 500 bps today) and `height`, the block the answer describes.
+Every CLOB consensus switch and live parameter in one call: `switches` (`agentDelegationHeight`, `frameCallerHeight`, `priceScaleHeight`, `settlementHeight`, `revertReasonsHeight`, `feeFloorHeight`, `markPriceHeight`, `timestampOrderHeight`, `precompileRollbackHeight`), the `*Active` flags at the head, a `fees` object (base fee and its floor in wei, the burn, proposer and treasury shares in bps, and the treasury address), `initialMarginBps` / `maintenanceMarginBps` as enforced now, `weiPerCollateralUnit` (1 before the settlement switch, 10¹⁸ after), `insuranceFund`, `badDebt`, and each market's `priceScale`. Clients should read this instead of hard-coding heights. It also carries `settlementInitialMarginBps` / `settlementMaintenanceMarginBps` (the margins that apply from `settlementHeight`: 1000 / 500 bps today) and `height`, the block the answer describes.
 
 ---
 
@@ -4203,7 +4221,7 @@ transactions: `delegate(address,uint256)`, `undelegate(address,uint256)`,
 
 ### mersennet_staking_getValidators
 
-List the active validator set with delegation totals and commission.
+List the active validator set with delegation totals and commission. Here `selfStake` is derived: the validator's voting stake for the current epoch minus its current delegations, so it can differ from the registered self-stake while delegations change during an epoch. `mersennet_validatorSet` has the registered self-stake.
 
 **Parameters:** none
 
@@ -4217,6 +4235,7 @@ List the active validator set with delegation totals and commission.
     {
       "address": "0x7f5ce38fb2553e95dd8ef9182a80bc219c9a0d45",
       "selfStake": "0x3635c9adc5dea00000",
+      "votingStake": "0x3643aa647986040000",
       "delegatedTotal": "0xde0b6b3a7640000",
       "commissionBps": 1000
     }
@@ -4270,7 +4289,7 @@ The following CLOB markets are registered on the testnet:
 | 4 | SOL | SOL perpetual, priced in USD |
 | 5 | ARB | ARB perpetual, priced in USD |
 
-Ids 6 (`E2E150`) and 7 (`E2E263`) also appear in `getMarkets`: they are internal end-to-end test listings with no liquidity. Ignore them.
+Ids 6 (`E2E150`) and 7 (`E2E263`) also appear in `getMarkets`: they are internal end-to-end test listings with no liquidity. Id 8 (`H328510`) is a market a user created with `createMarket`. Ignore them.
 
 :::note
 Market creation is permissionless via the `createMarket` precompile call, so the live list may contain additional markets: query `mersennet_orders_getMarkets` for the current set.
@@ -4364,7 +4383,7 @@ print(resp.json()["result"])
 | `web3_` | 1 | Client info |
 | `txpool_` | 1 | Mempool status |
 | `mersennet_` | transparent equivalents + code attestation + shielded/ZK | Native equivalents, code-publication lookups, and the shielded/state-proof/disclosure surface ([Privacy](/developers/privacy/shielded-rpc/)) |
-| `mersennet_orders_` | 13 | CLOB order book engine (markets, orders, margin, multi-collateral) |
+| `mersennet_orders_` | 16 | CLOB order book engine (markets, orders, margin, multi-collateral) |
 | `mersennet_staking_` | 3 | Delegated proof-of-stake reads |
 | `mersennet_bridge_` | 4 | Disabled (the bridge queues are consensus state) |
 
@@ -4383,7 +4402,7 @@ Mersennet exposes a JSON-RPC API compatible with the Ethereum JSON-RPC specifica
 | Testnet | `https://rpc.mersennet.com` | `wss://rpc.mersennet.com` |
 
 :::tip
-The public WebSocket endpoint `wss://rpc.mersennet.com` is enabled for `eth_subscribe` subscriptions (`newHeads`, `logs`, `newPendingTransactions`) and `mersennet_subscribe` topics (`MersennetOrdersTrades`, `MersennetOrdersBook`, `BatchAuctionResults`, `newShieldedRoot`, `newClearingPrice`, `newAuctionSettled`, `newStateProof`); send regular JSON-RPC calls over HTTPS (any other method over WebSocket returns `-32601`). A node you run yourself needs `ws.enabled = true` in its config.
+The public WebSocket endpoint `wss://rpc.mersennet.com` serves subscriptions only; send regular JSON-RPC calls over HTTPS (any other method over WebSocket returns `-32601`). Today it delivers three of them: `eth_subscribe` `newHeads` and `newPendingTransactions`, and `mersennet_subscribe` `MersennetOrdersTrades`. The other topics (`logs`, `MersennetOrdersBook`, `BatchAuctionResults`, `newShieldedRoot`, `newClearingPrice`, `newAuctionSettled`, `newStateProof`) are accepted but deliver nothing from the public endpoint: for logs, poll `eth_getLogs` (at most 2,000 blocks per call). A coming release delivers logs and real parent hashes. Details: [WebSocket subscriptions](/developers/rpc/methods/#websocket-subscriptions). A node you run yourself needs `ws.enabled = true` in its config.
 :::
 
 ## Authentication
@@ -4449,13 +4468,13 @@ See [RPC Methods Reference](/developers/rpc/methods/) for full details.
 | `mersennet_orders_*` | MersennetOrders trading methods (submitOrder, cancelOrder, depositCollateral, getOrderBook, getOpenOrders). Writes route through consensus and return `{accepted, txHash}` (unsigned write RPCs are disabled on public endpoints; submit signed precompile transactions instead). |
 | `mersennet_bridge_*` | Disabled (error `-32601`): the EVM ⇄ CLOB message queues are consensus state and change only through block execution. No external asset bridge is live. |
 | **Shielded / ZK** | Shielded transfers & orders, SP1 state proofs, and selective-disclosure reads; mutations return `-32605` until the privacy hard fork activates, reads such as `mersennet_getShieldedBalance` and `mersennet_getLatestStateProof` work now. See the [Shielded JSON-RPC reference](/developers/privacy/shielded-rpc/) |
-| **WebSocket** | `eth_subscribe` and `mersennet_subscribe` push notifications (new heads, trades, shielded roots, state proofs) |
+| **WebSocket** | `eth_subscribe` and `mersennet_subscribe` push notifications (on the public endpoint: new heads, transactions once they are in a block, and trades) |
 
 ### Notes on specific methods
 
 | Method | Notes |
 |--------|-------|
-| `eth_subscribe` / `eth_unsubscribe` | Available over **WebSocket connections only** (not HTTP); enabled on the public endpoint `wss://rpc.mersennet.com` for `newHeads`, `logs` and `newPendingTransactions` (plus `mersennet_subscribe` order-book topics). Filters (`eth_newFilter` + `eth_getFilterChanges`) are the HTTP polling equivalent. |
+| `eth_subscribe` / `eth_unsubscribe` | Available over **WebSocket connections only** (not HTTP). On the public endpoint `wss://rpc.mersennet.com`, `newHeads` and `newPendingTransactions` deliver (plus the `mersennet_subscribe` topic `MersennetOrdersTrades`); `logs` is accepted but delivers nothing there today, so poll `eth_getLogs` instead. Filters (`eth_newFilter` + `eth_getFilterChanges`) are the HTTP polling equivalent. |
 | `eth_maxPriorityFeePerGas` | Returns `0x0`: Mersennet uses an EIP-1559 base fee with no separate priority tip. |
 | `debug_*` / `trace_*` / `personal_*` | Not implemented. |
 
@@ -4480,8 +4499,9 @@ Errors follow the JSON-RPC error format:
   "jsonrpc": "2.0",
   "id": 1,
   "error": {
-    "code": -32000,
-    "message": "insufficient funds for transfer"
+    "code": -32005,
+    "message": "tx rejected: insufficient balance for gas + value",
+    "data": { "reason": "insufficient_balance" }
   }
 }
 ```
@@ -4494,8 +4514,9 @@ Common error codes:
 | -32600 | Invalid request |
 | -32601 | Method not found |
 | -32602 | Invalid params |
-| -32000 | Server error (e.g., insufficient funds, revert) |
-| -32005 | Rate limited (100 requests/s per IP) or transaction rejected |
+| 3 | Execution reverted (`eth_call` / `eth_estimateGas` of a call that reverts; the revert bytes are in `data`) |
+| -32000 | Server error (e.g., a call that halts: out of gas, invalid opcode) |
+| -32005 | Rate limited (100 requests/s per IP) or transaction rejected by the mempool (e.g., insufficient balance for gas + value, nonce too low; the reason is in `data`) |
 | -32604 | Unsigned mutation: the method needs a signed transaction |
 | -32605 | Method disabled until the privacy hard fork |
 
@@ -4515,7 +4536,7 @@ This page covers the **transparent** surface (`eth_*` / `mersennet_*` / `mersenn
 
 ## Installation
 
-The SDK is public on GitHub ([mersennet/sdk-go](https://github.com/mersennet/sdk-go), MIT), released as [v0.1.0](https://github.com/mersennet/sdk-go/releases/tag/v0.1.0) and indexed on [pkg.go.dev](https://pkg.go.dev/github.com/mersennet/sdk-go):
+The SDK is public on GitHub ([mersennet/sdk-go](https://github.com/mersennet/sdk-go), MIT), latest release [v0.1.1](https://github.com/mersennet/sdk-go/releases/tag/v0.1.1), indexed on [pkg.go.dev](https://pkg.go.dev/github.com/mersennet/sdk-go):
 
 ```bash
 go get github.com/mersennet/sdk-go@latest
@@ -4605,7 +4626,7 @@ Read the live CLOB through the `Orders` client:
 ```go
 orders := mersennet.NewOrders(provider)
 
-// Market 1 = MRSN. On-chain price = human price × PriceScale (100 on MRSN/SOL/ARB, 1 on BTC/ETH); sizes are integer lots.
+// Market 1 = MRSN. On-chain price = human price × PriceScale (100 on MRSN/SOL, 10,000 on ARB, 1 on BTC/ETH); sizes are integer lots.
 // Both sides are sorted by ascending price: best bid is the LAST bid,
 // best ask is the FIRST ask.
 book, err := orders.GetOrderBook(1)
@@ -4673,7 +4694,7 @@ fmt.Println("tx:", txHash) // the order is placed when this transaction mines
 | `GetBlockByHash(hash, includeTxs)` | Block by hash |
 | `GetTransaction(hash)` | Transaction by hash |
 | `GetBalance(address)` | Native MRSN balance |
-| `ViewBalances(req)`, `ViewPositions(req)`, `ViewOrders(req)` | Grant-gated reconstruction reads (`mersennet_view*`; return `-32605` until the privacy hard fork) |
+| `ViewBalances(grantID, limit, cursorHex)`, `ViewPositions(grantID)`, `ViewOrders(grantID)` | Grant-gated reconstruction reads (`mersennet_view*`; return `-32605` until the privacy hard fork) |
 | `ViewGrantStatus(grantIdHex)` | Status of a viewing grant |
 | `GetCodeAttestation(address)` | Code-publication attestation for a contract, or nil |
 | `GetNonce(address)` | Account nonce |
@@ -4759,8 +4780,9 @@ console.log('Chain ID:', await provider.getChainId()); // 131071
 // Place an order. Every mutating method takes a trailing signer: the SDK
 // builds a placeOrder transaction to the CLOB precompile (0x…0100), your
 // signer signs it locally, and the SDK broadcasts it via
-// eth_sendRawTransaction. The node acknowledges with { accepted, txHash };
-// the order is placed when that transaction mines.
+// eth_sendRawTransaction. The node returns only the transaction hash; the
+// SDK resolves to { accepted, txHash }. The order is placed when that
+// transaction mines.
 const wallet = new Wallet(process.env.PRIVATE_KEY!);
 const signer = (tx) => wallet.signTransaction(tx);
 
@@ -4812,7 +4834,7 @@ curl -X POST https://rpc.mersennet.com \
 npm install @mersennet/sdk
 ```
 
-Published on npm as [`@mersennet/sdk`](https://www.npmjs.com/package/@mersennet/sdk) from the [mersennet/sdk-ts](https://github.com/mersennet/sdk-ts) releases (MIT), with a signed provenance statement from GitHub Actions: `npm audit signatures` verifies that the tarball was built from the tagged source. Current version: 0.1.1.
+Published on npm as [`@mersennet/sdk`](https://www.npmjs.com/package/@mersennet/sdk) from the [mersennet/sdk-ts](https://github.com/mersennet/sdk-ts) releases (MIT), with a signed provenance statement from GitHub Actions: `npm audit signatures` verifies that the tarball was built from the tagged source. Current version: 0.1.3.
 
 Or from a checkout (`npm install && npm run build` in `sdk-ts/`, then `npm install /path/to/sdk-ts`).
 
@@ -4894,8 +4916,9 @@ MersennetOrders is Mersennet's on-chain order book (CLOB). Use it for limit orde
 ### Markets, price scale and protocol parameters
 
 ```javascript
-// On-chain prices are human × priceScale (1 = integer prices; 100 on MRSN/SOL/ARB
-// from block 1,569,600 → $0.01 ticks). Never assume integers: read the scale.
+// On-chain prices are human × priceScale (1 = integer prices on BTC/ETH; 100 on
+// MRSN/SOL → $0.01 ticks; 10,000 on ARB → $0.0001 ticks). Never assume integers:
+// read the scale.
 const markets = await orders.getMarkets();
 const mrsn = markets.find((m) => m.symbol === 'MRSN');
 const chainPrice = MersennetOrders.toChainPrice('115.37', mrsn); // 11537n at scale 100
@@ -4960,10 +4983,10 @@ import { Wallet } from "ethers";
 const wallet = new Wallet(process.env.PRIVATE_KEY);
 const signer = (tx) => wallet.signTransaction(tx);
 
-// The node responds with an acknowledgement, not a fill report:
-// { accepted: true, txHash: "0x..." }. The order enters the book when
-// that transaction mines; read fills back via getOpenOrders/getOrderBook
-// or the transaction receipt.
+// The node returns only the transaction hash; the SDK wraps it in an
+// acknowledgement, not a fill report: { accepted: true, txHash: "0x..." }.
+// The order enters the book when that transaction mines; read fills back
+// via getOpenOrders/getOrderBook or the transaction receipt.
 const ack = await orders.submitOrder(
   wallet.address, // owner: must be the signer's address
   1,              // marketId
@@ -5108,7 +5131,7 @@ sub.unsubscribe(blockSubId);
 ```
 
 :::note
-The public WebSocket endpoint `wss://rpc.mersennet.com` supports `eth_subscribe` (`newHeads`, `newPendingTransactions`, `logs`) and `mersennet_subscribe` (`MersennetOrdersTrades`, `newShieldedRoot`, `newStateProof`, …); every other JSON-RPC call must go over HTTPS. `MersennetOrdersBook` subscriptions are accepted but node 0.7.0 never emits them; poll `getOrderBook` instead. A node you run yourself needs `ws.enabled = true`.
+The public WebSocket endpoint `wss://rpc.mersennet.com` serves subscriptions only; every other JSON-RPC call must go over HTTPS. Today it delivers `newHeads` (`onNewBlock`), `newPendingTransactions` and `MersennetOrdersTrades` (`onTrade`). The other topics (`logs`, `MersennetOrdersBook`, `newShieldedRoot`, `newStateProof`, …) are accepted but deliver nothing from the public endpoint: poll `getOrderBook` for the book and `eth_getLogs` for logs (at most 2,000 blocks per call). A coming release delivers logs and real parent hashes (the `parentHash` in `newHeads` notifications is not the parent's real hash; read blocks with `getBlockByNumber` when you need it). A node you run yourself needs `ws.enabled = true`.
 :::
 
 ## Full API Reference
@@ -5127,7 +5150,7 @@ The public WebSocket endpoint `wss://rpc.mersennet.com` supports `eth_subscribe`
 | | `sendRawTransaction(rawHex)` | eth_sendRawTransaction (locally signed) |
 | | `getChainId()` | Chain ID |
 | | `getGasPrice()` | Gas price (hex) |
-| | `getCode(address)` / `getCodeHash(address)` | Contract bytecode / code hash |
+| | `getCode(address)` / `getCodeHash(address)` | Contract bytecode / the code hash from the contract's published attestation (`null` for an unpublished contract) |
 | | `getCodeAttestation(address)` | Code-publication attestation |
 | | `getStorageAt(address, slot)` | Storage slot value |
 | | `viewNotes(grantIdHex, opts?)` | Grant-gated encrypted notes (selective disclosure) |
@@ -5243,7 +5266,7 @@ curl -X POST https://rpc.mersennet.com \
 pip install mersennet-sdk
 ```
 
-Published on PyPI as [`mersennet-sdk`](https://pypi.org/project/mersennet-sdk/) from the [mersennet/sdk-python](https://github.com/mersennet/sdk-python) releases (MIT) through PyPI trusted publishing: every upload comes from the tagged source in GitHub Actions, no upload token exists. Current version: 0.1.1. Import name: `mersennet`.
+Published on PyPI as [`mersennet-sdk`](https://pypi.org/project/mersennet-sdk/) from the [mersennet/sdk-python](https://github.com/mersennet/sdk-python) releases (MIT) through PyPI trusted publishing: every upload comes from the tagged source in GitHub Actions, no upload token exists. Current version: 0.1.2. Import name: `mersennet`.
 
 From a checkout:
 
@@ -5514,7 +5537,8 @@ def on_trade(trade):
 
 trade_sub_id = subscriber.subscribe_trades(1, on_trade)
 
-# Subscribe to logs
+# Subscribe to logs (accepted, but the public endpoint delivers no logs today;
+# poll eth_getLogs instead, at most 2,000 blocks per call)
 def on_log(log):
     print("Log:", log)
 
@@ -5526,7 +5550,7 @@ subscriber.disconnect()
 ```
 
 :::tip
-The public WebSocket endpoint `wss://rpc.mersennet.com` supports `eth_subscribe` (`newHeads`, `newPendingTransactions`, `logs`) and `mersennet_subscribe` (`MersennetOrdersTrades`, `newShieldedRoot`, `newStateProof`, …); every other JSON-RPC call must go over HTTPS. A node you run yourself needs `ws.enabled = true`.
+The public WebSocket endpoint `wss://rpc.mersennet.com` serves subscriptions only; every other JSON-RPC call must go over HTTPS. Today it delivers `newHeads` (`subscribe_blocks`), `newPendingTransactions` and `MersennetOrdersTrades` (`subscribe_trades`). The other topics (`logs`, `MersennetOrdersBook`, `newShieldedRoot`, `newStateProof`, …) are accepted but deliver nothing from the public endpoint: poll `eth_getLogs` for logs (at most 2,000 blocks per call). A coming release delivers logs and real parent hashes (the `parentHash` in `newHeads` notifications is not the parent's real hash). A node you run yourself needs `ws.enabled = true`.
 :::
 
 ## Error Handling
@@ -5582,7 +5606,7 @@ By the end of this tutorial you will have:
 
 - Node.js 20+ (the SDK targets modern `fetch` and `bigint`).
 - Testnet MRSN from the [faucet](/getting-started/faucet/).
-- The SDK: `npm install github:mersennet/sdk-ts#semver:^0.1` (public, MIT, v0.1.0; npm publication as `@mersennet/sdk` is pending).
+- The SDK: `npm install @mersennet/sdk` (public, MIT, published on npm; current version 0.1.3).
 
 :::tip[When a call fails]
 Every RPC error code Mersennet returns is catalogued in the [error reference](/developers/rpc/errors/). Keep it open: the codes are specific, and the `data` field usually names the exact problem.
@@ -5788,11 +5812,11 @@ const portfolio = client.reconstructBalances({ spentNullifiers });
 console.log('Spendable:', portfolio.perAsset, 'unspent notes:', portfolio.unspentNoteCount);
 ```
 
-When your order fills, a new note appears in the scan and your reconstructed balance moves: that's settlement, observed entirely client-side. For the public side of the same event, subscribe to `newClearingPrice` or `BatchAuctionResults` over WebSocket (`wss://rpc.mersennet.com`). The full workflow, including nullifier tracking, is covered in [Note scanning & wallet reconstruction](/privacy/note-scanning/).
+When your order fills, a new note appears in the scan and your reconstructed balance moves: that's settlement, observed entirely client-side. For the public side of the same event, the node defines the `newClearingPrice` and `BatchAuctionResults` WebSocket topics; the public endpoint (`wss://rpc.mersennet.com`) accepts them but does not deliver them today (see [WebSocket subscriptions](/developers/rpc/methods/#websocket-subscriptions)). The full workflow, including nullifier tracking, is covered in [Note scanning & wallet reconstruction](/privacy/note-scanning/).
 
 ## Step 6: Verify the chain
 
-You've trusted the RPC node for six steps. Now stop. Every Mersennet block carries a state-transition proof object for the whole transition (your shield, your order, the auction that matched it). On the public testnet it comes from the development prover (`proverMode: "development"`, no real SP1 proving yet); in production it is an SP1 proof:
+You've trusted the RPC node for six steps. Now stop. Every Mersennet block carries a state-transition proof object for the whole transition (your shield, your order, the auction that matched it). On the public testnet it comes from the development prover (`proverMode: "development"`, no real SP1 proving yet); in production it is an SP1 proof. The RPC serves these proofs only for about the last 2,000 blocks, so fetch them while they are recent:
 
 ```bash title="fetch-state-proof.sh"
 curl -X POST https://rpc.mersennet.com \
@@ -5832,7 +5856,7 @@ Every write is a **wallet-signed transaction** to the precompile, submitted with
 :::
 
 :::note[Prices are scaled]
-On-chain prices are `human price × priceScale`. MRSN, SOL and ARB carry `priceScale = 100` ($0.01 ticks) since block 1,569,600; BTC and ETH are still 1 (integer prices). Read the scale from `getMarkets` and convert with `toChainPrice`, as below, rather than assuming integers.
+On-chain prices are `human price × priceScale`. MRSN and SOL carry `priceScale = 100` ($0.01 ticks) since block 1,569,600; ARB carries `priceScale = 10000` ($0.0001 ticks) since block 3,102,100; BTC and ETH are still 1 (integer prices). Read the scale from `getMarkets` and convert with `toChainPrice`, as below, rather than assuming integers.
 :::
 
 ## TypeScript
@@ -6125,7 +6149,7 @@ curl -s https://rpc.mersennet.com -X POST -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":3,"method":"mersennet_orders_getOrderBook","params":["0x1"]}'
 ```
 
-Fills are on-chain `trade` events: the transaction is on the [explorer](https://explorer.mersennet.com) under your address, and `mersennet_getDomainEvents` or the `MersennetOrdersTrades` WebSocket topic stream them. Full method documentation: [RPC Methods → MersennetOrders](/developers/rpc/methods/#mersennetorders-clob-methods).
+Fills are on-chain `trade` events: the transaction is on the [explorer](https://explorer.mersennet.com) under your address, the `MersennetOrdersTrades` WebSocket topic streams them, and `mersennet_getDomainEvents` returns them for the node's last ~2,048 blocks (older blocks are skipped). Full method documentation: [RPC Methods → MersennetOrders](/developers/rpc/methods/#mersennetorders-clob-methods).
 
 ## Where to go next
 
