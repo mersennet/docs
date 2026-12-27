@@ -1312,16 +1312,16 @@ The clearing price $p^*$ is determined by the intersection of aggregate supply a
 $$D(p) = \sum_{b \in Buys : price_b \geq p} size_b \quad \text{(demand at or above } p\text{)}$$
 $$S(p) = \sum_{s \in Sells : price_s \leq p} size_s \quad \text{(supply at or below } p\text{)}$$
 
-**Step 3**: Find clearing price:
-$$p^* = \max\{p : D(p) \geq S(p) \text{ and } D(p) > 0 \text{ and } S(p) > 0\}$$
+**Step 3**: Find the clearing price, the candidate price that matches the most volume (on a tie, the highest such price):
+$$p^* = \arg\max_{p} \min(D(p), S(p))$$
 
 **Step 4**: Determine matched volume:
 $$V^* = \min(D(p^*), S(p^*))$$
 
-**Step 5**: If demand exceeds supply at $p^*$, buy orders are pro-rata filled:
-$$fill_b = size_b \cdot \frac{V^*}{D(p^*)} \quad \forall b : price_b \geq p^*$$
+**Step 5**: If demand exceeds supply at $p^*$, buy orders are pro-rata filled, rounded down:
+$$fill_b = \left\lfloor size_b \cdot \frac{V^*}{D(p^*)} \right\rfloor \quad \forall b : price_b \geq p^*$$
 
-Symmetrically for oversupplied sells.
+Symmetrically for oversupplied sells. Units lost to rounding stay unfilled.
 
 #### 6.9.4 Auction Result
 
@@ -1350,13 +1350,13 @@ This means **every participant in the batch gets the same price**, eliminating i
 - At $p=102$: $D(102) = 10$, $S(102) = 12$ → Matched = 10
 - At $p=105$: $D(105) = 10$, $S(105) = 12$ → Matched = 10
 
-**Step 3**: $p^* = 102$ (highest price where $D \geq S$ is $p=100$ with matched=8, but $p=102$ gives more volume with $D(102)=10, S(102)=12$). The algorithm selects $p^* = 102$ as it maximizes matched volume.
+**Step 3**: The most volume, 10, matches at 102 and at 105; on the tie the higher price wins, so $p^* = 105$.
 
-**Step 4**: $V^* = \min(10, 12) = 10$. Supply exceeds demand, so sells are pro-rata:
-- Carol: $8 \cdot (10/12) = 6.67$ → fills 6 (rounded down)
-- Dave: $4 \cdot (10/12) = 3.33$ → fills 4 (remainder allocated to smaller order)
+**Step 4**: $V^* = \min(D(105), S(105)) = \min(10, 12) = 10$. Supply exceeds demand, so sells are pro-rata, rounded down:
+- Carol: $\lfloor 8 \cdot (10/12) \rfloor = \lfloor 6.67 \rfloor = 6$
+- Dave: $\lfloor 4 \cdot (10/12) \rfloor = \lfloor 3.33 \rfloor = 3$
 
-**Result**: All fills at price 102. Alice fills 10 (full). Carol fills 6, Dave fills 4. Bob's order at 100 is unmatched (below clearing price).
+**Result**: All fills at price 105. Alice buys 9 (6 from Carol, 3 from Dave); the tenth unit was lost to rounding and stays unfilled. Bob's order at 100 is below the clearing price and does not fill.
 
 #### 6.9.6 FBA vs. Continuous Matching
 
