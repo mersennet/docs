@@ -14,7 +14,7 @@ All shielded crypto runs **client-side**. The node is never asked to decrypt you
 ## Install
 
 ```bash
-npm install github:mersennet/sdk-ts#semver:^0.1   # npm publication as @mersennet/sdk is pending
+npm install @mersennet/sdk
 # or, from a checkout:
 npm install /path/to/sdk-ts
 ```
