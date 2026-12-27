@@ -8127,7 +8127,7 @@ once, linked everywhere.
 
 **Note scanning**: How a wallet finds its money: trial-decrypting encrypted note payloads in each block with the viewing key, locally. The chain never learns which notes are yours. See [Note Scanning](/privacy/note-scanning/).
 
-**Migration note**: At the privacy hard fork, every transparent balance is deterministically converted into one shielded note per account. The derivation labels (`MersennetChain-MigrationRho/Psi`) let wallets recognize their migrated funds.
+**Migration note**: At the privacy hard fork, every transparent balance is deterministically converted into one shielded note per account. Wallets recognize their migrated funds with the SDK's migration helpers.
 
 ## Order book
 
