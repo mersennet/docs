@@ -1,9 +1,9 @@
 ---
 title: "Consensus Mechanism"
-description: "Leader-gated BFT proof-of-stake on Mersennet: one leader per height, every validator re-executes and votes, finality at 2/3 of stake, open set by epoch."
+description: "Leader-gated BFT proof-of-stake on Mersennet: one leader per height, every validator re-executes and votes, finality above 2/3 of stake, open set by epoch."
 ---
 
-Mersennet uses **leader-gated BFT proof-of-stake**: one elected validator produces each block, every validator re-executes it, and signed finality votes gossip across the network until a 2/3-stake quorum finalizes the height. A two-phase **HotStuff-2** pipeline is implemented in the node and benchmarked as the roadmap upgrade path; it is not live on the testnet. This document is a deep dive into how the live consensus works, from leader election to finalization and slashing.
+Mersennet uses **leader-gated BFT proof-of-stake**: one elected validator produces each block, every validator re-executes it, and signed finality votes gossip across the network until votes from more than 2/3 of the active stake finalize the height. A two-phase **HotStuff-2** pipeline is implemented in the node and benchmarked as the roadmap upgrade path; it is not live on the testnet. This document is a deep dive into how the live consensus works, from leader election to finalization and penalties.
 
 ## Overview
 
@@ -11,7 +11,7 @@ Mersennet uses **leader-gated BFT proof-of-stake**: one elected validator produc
 |-----------|-------|
 | **Consensus** | Leader-gated BFT proof-of-stake, single elected leader per height (HotStuff-2 pipeline: roadmap, not live) |
 | **Block Time** | ~2 seconds on the current testnet (configurable per network) |
-| **Finality** | ≥ 2/3 of total stake, signed votes gossiped per block |
+| **Finality** | More than 2/3 of active stake (threshold ⌊2S/3⌋ + 1), signed votes gossiped per block |
 | **Failover** | Timeout-based round rotation to the next leader (8 s per round since block 1,400,550; 19 s before); since block 1,569,600 a leader that missed 3 slots (at least a tenth of what it proposed) in an epoch is benched until the epoch boundary |
 | **Implementation** | Rust |
 
@@ -27,7 +27,7 @@ Token holders can **delegate** MRSN to any validator via the staking precompile 
 
 ## Leader Election
 
-Exactly one validator is elected to produce each block. Election is deterministic round-robin over the validator set:
+Exactly one validator is elected to produce each block. Election is deterministic round-robin over the active set sorted by address, skipping validators benched for the rest of the epoch:
 
 ```text
 leader(height, round) = validators[(height + round) mod validator_count]
@@ -67,7 +67,7 @@ This gives:
     │        and gossips it on the "vote" topic
     │
     │  5. FINALIZATION
-    │     └─ When votes covering ≥ 2/3 of total stake accumulate,
+    │     └─ When votes covering more than 2/3 of active stake accumulate,
     │        the height is finalized: rewards and state are committed
     │
     ▼
@@ -80,60 +80,37 @@ The block hash commits to the block's actual content (`parent_hash`, `timestamp`
 
 ## Block Finalization
 
-A block is **finalized** when signed votes from validators representing at least 2/3 of total stake have been observed for its hash:
+A block is **finalized** when signed votes from validators representing more than 2/3 of the active stake have been observed for its hash:
 
 ```text
-T = ⌊2/3 × total_stake⌋
+T = ⌊2 × total_stake / 3⌋ + 1      (total_stake = stake of the active set)
 finalized ⟺ Σ stake(voters for block_hash) ≥ T
 ```
 
-Votes are ECDSA signatures over a domain-separated digest of `(height, block_hash)`; each receiving node recovers the signer, checks it against the validator set, and accumulates stake until quorum. Finalized blocks are **irreversible**: there are no chain reorganizations.
+Votes are ECDSA signatures over a domain-separated digest of `(height, block_hash)`; each receiving node recovers the signer, checks it against the validator set, and accumulates stake until quorum. Finalized blocks are **final**: they never roll back. A block that is not yet finalized can roll back after a network split (up to 256 blocks back) when the network settles on one branch. Applications that need final data can read the `finalized` and `safe` block tags over JSON-RPC.
 
 ## Validator-Set Updates
 
 The active set is recomputed at every **epoch boundary** (heights divisible by `validator_set.epoch_blocks`, 1,800 blocks ≈ 1 hour on the testnet), identically on every node from committed chain state:
 
-1. Judge the ending epoch: a validator that missed more than `jail_miss_bps` (20%) of its leader slots (with at least `jail_min_slots` (5) slots), or that was benched, is **jailed for the next epoch** (since block 1,569,600 consecutive jails escalate 1, 2, 4, 8, 16, 24 epochs); exits requested during the epoch are applied and the self-stake starts unbonding (`unbonding_blocks`, 7,200 ≈ 4 h); pending key rotations take effect. Within an epoch, from the same height, a leader that misses 3 slots is **benched**: out of the leader rotation until the boundary, still voting. No stake is lost for downtime.
+1. Judge the ending epoch: the epoch is **bad** for a validator that missed more than `jail_miss_bps` (20%) of its leader slots, judged when it had at least `jail_min_slots` (5) slots or was benched. Since block 3,720,600 only a second bad epoch in a row **jails** (before it, one bad epoch did); being benched alone does not jail. A jailed validator sits out the next epoch (since block 1,569,600 consecutive jails escalate 1, 2, 4, 8, 16, 24 epochs); exits requested during the epoch are applied and the self-stake starts unbonding (`unbonding_blocks`, 7,200 ≈ 4 h); pending key rotations take effect. Within an epoch, since block 1,569,600, a leader that misses 3 slots (at least a tenth of what it proposed) is **benched**: out of the leader rotation until the boundary, still voting. No stake is lost for downtime.
 2. Rank eligible validators (registered in an earlier epoch, not jailed, self-stake ≥ minimum) by self-stake + delegations.
-3. The top `max_validators` (12; from block 2,127,600 `max_validators_after`, 50) become the consensus set for the epoch; the leader schedule and the 2/3-stake finality threshold use exactly this set.
+3. The top `max_validators` (12; from block 2,127,600 `max_validators_after`, 50) become the consensus set for the epoch; the leader schedule and the finality threshold use exactly this set.
 
-Genesis validators are seeded into the registry at activation and are never jailed. Missed slots are counted deterministically from each block: the proposer took the height at the smallest round where it leads, so every leader of an earlier round for that height missed its slot. Unbonded stake becomes withdrawable `unbonding_period` blocks after the unbond.
+Genesis validators are seeded into the registry at activation and are never jailed. Missed slots are counted deterministically from each block: the proposer took the height at the smallest round where it leads, so every leader of an earlier round for that height missed its slot. Unbonded stake becomes withdrawable `validator_set.unbonding_blocks` (7,200 blocks, about 4 hours) after the unbond.
 
-## Slashing Mechanism
+## Penalties
 
-### Slashing Types
+### Downtime: benching and jailing
 
-| Type | Trigger | Base Penalty | Consequence |
-|------|---------|--------------|-------------|
-| **Double-sign** | Signing two different blocks at same height | 5% of stake | **Tombstoned** (permanent ban) |
-| **Timeout** | Precommit-timeout evidence (`timeout_bps`, 1%) | 1% of stake | Configured but not produced on the testnet; downtime is handled by **epoch jailing** with no stake penalty (see Validator-Set Updates) |
+Downtime is **never slashed**. Missed leader slots lead to benching within the epoch and, judged at the epoch boundary, to jailing (see Validator-Set Updates). No stake is lost for downtime.
 
-### Escalation
+### Double-signing
 
-Penalties **escalate** with repeated offenses:
+Penalties for double-signing are planned before mainnet. The node configuration carries a `slashing` section for that design (see the [Configuration Reference](#slashing-penalty-parameters)); its values may change before mainnet.
 
-```text
-actual_penalty = base_bps + (escalation_step × offense_count) + (escalation_step × (rounds_missed − 1))
-# rounds_missed is floored at 1, so the first missed round adds no escalation
-actual_penalty = min(actual_penalty, max_escalation_bps)
-```
+### Jail
 
-With default parameters:
-- `escalation_step` = 25 bps (0.25%)
-- `max_escalation` = 1000 bps (10%)
-
-First timeout: 1%. Second: 1.25%. Third: 1.5%. And so on, up to 10%.
-
-### Slashing Source Priority
-
-When slashing is executed, tokens are taken from:
-1. **Unbonding queue first**, the tokens being withdrawn
-2. **Active stake second**, if unbonding doesn't cover the penalty
-3. **Remainder burned**, if the validator doesn't have enough to cover
-
-### Tombstone vs. Jail
-
-- **Tombstoned**: Permanently banned. Cannot rejoin.
 - **Jailed**: Excluded for 1, 2, 4, 8, 16 then 24 epochs (consecutive offences); eligible again automatically at the epoch boundary when the jail ends: there is no `unjail` call.
 
 ## Block Structure
@@ -146,7 +123,7 @@ Every finalized block contains the following fields:
 | `hash` | `B256` | Content-committing Keccak-256 hash (binds parent, roots, timestamp) |
 | `parent_hash` | `B256` | Hash of the previous block; imports reject broken links |
 | `chain_id` | `u64` | Network identifier (131071 for testnet) |
-| `state_root` | `B256` | Merkle root of the post-execution state trie |
+| `state_root` | `B256` | Merkle root of the post-execution state tree |
 | `transactions` | `Vec<Transaction>` | Ordered list of transactions included in the block |
 | `receipts` | `Vec<Receipt>` | Execution receipts corresponding 1:1 with transactions |
 | `proposer` | `Address` | Validator address that proposed this block |
@@ -154,11 +131,11 @@ Every finalized block contains the following fields:
 | `gas_limit` | `u64` | Maximum gas allowed in this block (default 30,000,000) |
 | `gas_used` | `u64` | Total gas consumed by all transactions |
 | `base_fee` | `U256` | EIP-1559 base fee for this block (adjusts per block) |
-| `finalized` | `bool` | Whether 2/3+ stake committed to this block |
+| `finalized` | `bool` | Whether more than 2/3 of active stake voted for this block |
 | `consensus` | `Finalization` | BFT finalization data (vote summary, round info) |
 | `rewards` | `Vec<Reward>` | Per-validator block reward distributions |
 | `total_reward` | `U256` | Sum of all rewards paid this block |
-| `burned_reward` | `U256` | Portion of rewards burned (e.g. slashed stake) |
+| `burned_reward` | `U256` | Scheduled reward left undistributed by the pro-rata rounding (never minted) |
 | `slashes` | `Vec<Slashing>` | Slashing events applied in this block |
 | `unbonded` | `Vec<Unbonding>` | Completed unbonding operations |
 | `domain_events` | `Vec<DomainEvent>` | MersennetOrders and bridge events emitted during execution |
@@ -200,7 +177,7 @@ A transaction moves through the following stages from submission to finalization
      │  ├─ Insert into pending pool (max 10,000 total txs)
      │  ├─ Per-sender limit: 1,000 pending txs
      │  ├─ Replacement: new tx must bump gas_price by ≥10% (1000 bps)
-     │  └─ Gossip transaction hash to connected peers
+     │  └─ Gossip the raw signed transaction to connected peers
      │
   4. BLOCK INCLUSION
      │  ├─ Proposer gathers txs from mempool ordered by gas_price
@@ -217,7 +194,7 @@ A transaction moves through the following stages from submission to finalization
   6. CONSENSUS & FINALIZATION
      │  ├─ Leader gossips the block; every node re-executes it
      │  ├─ Each validator signs a vote over (height, block_hash)
-     │  └─ On ≥ 2/3 stake voting for the hash, the block is final
+     │  └─ On more than 2/3 of active stake voting for the hash, the block is final
      │
   7. RECEIPT
      └─ Client queries receipt via eth_getTransactionReceipt
@@ -235,31 +212,30 @@ Nonces enforce strict transaction ordering per account:
 
 ## State Management
 
-Mersennet maintains EVM-compatible world state using a Merkle trie structure.
+Mersennet keeps EVM-compatible world state (accounts, balances, code, storage) together with the order book, the validator registry and the bridge queues, and commits all of it under one state root.
 
-### State Trie
+### State Tree
 
-The world state is a mapping from addresses to account objects:
+The state root is **one binary Merkle tree** over the key/value pairs of six trees:
 
 ```text
 State Root (B256)
     │
-    ├── Account 0x1234...
-    │   ├── nonce: u64
-    │   ├── balance: U256
-    │   ├── code_hash: B256 (keccak256 of contract bytecode)
-    │   └── storage_root: B256 (root of account's storage trie)
-    │
-    ├── Account 0x5678...
-    │   └── ...
-    │
-    └── ...
+    └── one binary Merkle tree over every (key, value) pair, sorted by key, from:
+        ├── accounts              address → account record (nonce, balance, code_hash, code)
+        ├── storage               address || slot → value (each slot is its own leaf)
+        ├── mersennet_orders      order-book state (markets, orders, positions, collateral)
+        ├── validator_registry    open validator set
+        ├── bridge_orders_to_evm  bridge queue
+        └── bridge_evm_to_orders  bridge queue
 ```
 
-Each block produces a new `state_root`, the Merkle root computed over all account state after executing every transaction. This provides:
+There is no per-account storage trie: a contract's storage slots are leaves of the same tree as its account record.
+
+Each block produces a new `state_root`, the Merkle root computed over the whole state after executing every transaction. This provides:
 
 - **Integrity verification**: Any node can verify state correctness by recomputing the root
-- **Light client proofs**: Merkle proofs can prove account balances without full state
+- **Proofs**: a Merkle proof can show a single key/value pair (an account record, a storage slot) against the root without the full state
 - **Determinism**: Same transactions on same pre-state always produce the same state root
 
 ### Storage Model
@@ -278,10 +254,10 @@ The current storage backend options are:
 
 After each block, the state root is computed using a sorted Merkle tree:
 
-1. Collect all `(address, account_data)` pairs
-2. Sort by address (deterministic ordering)
-3. Hash each pair: `keccak256(address || rlp(account))`
-4. Build a binary Merkle tree from the leaf hashes
+1. Collect every `(key, value)` pair from the six trees (records are bincode-encoded; a storage value is its 32-byte word)
+2. Sort by key (deterministic ordering)
+3. Hash each pair: `keccak256(key || value)`
+4. Build a binary Merkle tree from the leaf hashes (`keccak256(left || right)`; an unpaired node moves up unchanged)
 5. The root hash becomes the block's `state_root`
 
 ## Network Protocol
@@ -319,7 +295,7 @@ Nodes discover peers through:
        │  4. Signed votes  ◄────────────┤◄─────────────────────────────┤
        │     gossip everywhere          │  (every node counts stake)   │
        │                                │                              │
-       │  5. ≥2/3 stake → FINAL         │  ≥2/3 stake → FINAL          │  ≥2/3 stake → FINAL
+       │  5. >2/3 stake → FINAL         │  >2/3 stake → FINAL          │  >2/3 stake → FINAL
        ▼                                ▼                              ▼
 ```
 
@@ -329,13 +305,13 @@ Nodes discover peers through:
 |-------|----------|---------|
 | **TCP Sync** | TCP | Reliable block and state synchronization |
 | **UDP Gossip** | UDP | Low-latency transaction and vote propagation |
-| **Noise Protocol** | Optional | Encrypted P2P communication (enable with `noise_enabled: true`) |
+| **Noise Protocol** | Reserved | The `noise_enabled` flag is reserved and does not encrypt anything today: P2P messages are signed, not encrypted |
 
 ### Gossip Configuration
 
 Transaction and vote gossip uses configurable parameters:
 
-- Messages are forwarded to all connected peers
+- The originating node sends a message to all its peers; each relay forwards it to a fanout of 3 peers
 - Duplicate message detection prevents re-broadcasting
 - Connection health is monitored with periodic pings
 
@@ -373,7 +349,7 @@ Core configuration parameters with their default values (the canonical testnet c
 | `listen` | `string` | `"0.0.0.0:30303"` | P2P listen address |
 | `peers` | `string[]` | `[]` | Seed peer addresses for bootstrap |
 | `block_time_ms` | `u64` | `1000` | Target block production interval in ms (the public testnet runs `2000`) |
-| `noise_enabled` | `bool` | `false` | Enable Noise protocol encryption |
+| `noise_enabled` | `bool` | `false` | Reserved: does not encrypt anything today |
 | `compact_wire_height` | `u64` | `0` | Testnet: `1440000`. Compact (base64) gossip encoding from this height |
 | `fast_failover_height` | `u64` | `0` | Testnet: `1400550`. Leader failover rounds of 3 block-times + 2 s (8 s) from this height, 8 block-times + 3 s (19 s) before |
 
@@ -388,7 +364,7 @@ Core configuration parameters with their default values (the canonical testnet c
 | `max_validators` | `u64` | `12` | Active set size (top by self + delegated stake) |
 | `max_validators_height` / `max_validators_after` | `u64` / `usize` | `2127600` / `50` | From this height (at the next epoch boundary) the active set holds up to `max_validators_after` validators |
 | `unbonding_blocks` | `u64` | `7200` | Unbonding for self-stake and delegations (~4 h) |
-| `jail_miss_bps` / `jail_min_slots` | `u64` | `2000` / `5` | Jailed after missing >20% of leader slots in an epoch, judged with ≥5 slots (or when benched) |
+| `jail_miss_bps` / `jail_min_slots` | `u64` | `2000` / `5` | An epoch is bad after missing >20% of leader slots, judged with ≥5 slots (or when benched); since block 3,720,600 a second bad epoch in a row jails |
 | `rewards_to_operator_height` | `u64` | `1440000` | Block rewards credited to the operator wallet from this height |
 | `bench_height` / `jail_escalation_height` | `u64` | `1569600` | Benching after 3 missed slots; escalating jail 1, 2, 4, 8, 16, 24 epochs |
 
@@ -403,18 +379,20 @@ Core configuration parameters with their default values (the canonical testnet c
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `enabled` | `bool` | `false` | Enable the WebSocket server (the canonical testnet config enables it on `127.0.0.1:8546`; the code default address is `127.0.0.1:9945`) |
+| `enabled` | `bool` | `false` | Enable the WebSocket server (the canonical testnet config leaves it off: `ws.enabled: false`, address `127.0.0.1:8546`; the code default address is `127.0.0.1:9945`) |
 | `addr` | `string` | `"127.0.0.1:9945"` | WebSocket listen address and port |
 
-### `slashing`: Slashing Parameters
+### `slashing`: Penalty Parameters
+
+Parameters of the planned double-sign penalty design (see [Penalties](#penalties)). Downtime is never slashed.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `double_sign_bps` | `u64` | `500` | Base penalty for double-signing (5%) |
-| `timeout_bps` | `u64` | `100` | Base penalty for timeout (1%) |
-| `escalation_step_bps` | `u64` | `25` | Penalty increase per repeated offense (0.25%) |
-| `escalation_max_bps` | `u64` | `1000` | Maximum escalated penalty (10%) |
-| `round_timeout_ms` | `u64` | `500` | Consensus round timeout in milliseconds |
+| `double_sign_bps` | `u64` | `500` | Planned base penalty for double-signing (5%) |
+| `timeout_bps` | `u64` | `100` | Reserved: downtime is benched and jailed, never slashed |
+| `escalation_step_bps` | `u64` | `25` | Planned penalty increase per repeated offense (0.25%) |
+| `escalation_max_bps` | `u64` | `1000` | Planned maximum escalated penalty (10%) |
+| `round_timeout_ms` | `u64` | `500` | Not used by live block production: the live leader failover timer is about 8 s (3 block times + 2 s, from `p2p.fast_failover_height`) |
 | `unbonding_period` | `u64` | `2` | Consensus-engine unbonding in blocks (code default; the canonical testnet config also sets 2). The open validator set's staking unbonding is separate: `validator_set.unbonding_blocks` = 7,200 (~4 h). |
 
 ### `token_economics`: Reward & Supply
@@ -449,6 +427,8 @@ Core configuration parameters with their default values (the canonical testnet c
 | `checkpoint_interval` | `u64` | `100` | Blocks between ZK checkpoints |
 
 ### Example Full Configuration
+
+The example below is illustrative: it mixes code defaults with testnet values. The real settings of chain 131071 are in [`networks/testnet/config.json`](https://github.com/mersennet/mersennet/blob/main/networks/testnet/config.json) in the node repository.
 
 ```json
 {
@@ -518,6 +498,6 @@ Mersennet's PoS consensus provides:
 
 - **Fast finality** (~2s blocks, one vote round to quorum)
 - **Fair leader rotation** (deterministic round-robin with timeout failover)
-- **BFT security** (≥ 2/3 of stake must sign every finalized block)
-- **Economic security** (escalating slashing for misbehavior)
-- **No reversals** (finalized blocks are final; every block hash-links to its parent)
+- **BFT security** (more than 2/3 of active stake must sign every finalized block)
+- **Accountability** (downtime is benched and jailed, never slashed; penalties for double-signing are planned before mainnet)
+- **Final means final** (finalized blocks never roll back; every block hash-links to its parent)
