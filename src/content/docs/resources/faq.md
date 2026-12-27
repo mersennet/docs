@@ -11,7 +11,7 @@ description: "Answers to common questions about Mersennet: the network, MRSN, th
 
 ### Is Mersennet EVM compatible?
 
-Yes. Mersennet is fully EVM compatible. You can deploy Solidity contracts without modification using Hardhat, Foundry, or Remix. Standard tooling (ethers.js, wagmi, viem) works out of the box.
+Yes, with three differences on this testnet. The EVM runs Prague rules and Solidity tools work unchanged: you deploy with Hardhat, Foundry or Remix, and ethers.js, wagmi and viem work out of the box. On this testnet `block.timestamp`, `blockhash` and `block.coinbase` do not yet return what Ethereum returns, so contracts that depend on time or block hashes do not behave as on Ethereum yet; a coming release changes this. See [Does the EVM behave exactly like Ethereum?](#does-the-evm-behave-exactly-like-ethereum)
 
 ### What is the Chain ID?
 
@@ -31,7 +31,7 @@ Yes. Mersennet is fully EVM compatible. You can deploy Solidity contracts withou
 
 ### Does test USDC count as margin?
 
-Not from block 2,670,700 (16 Oct 2026, about 11:10 UTC). Anyone can mint it, so from that block it counts 0 toward margin and new USDC deposits are refused. USDC you deposited can be withdrawn any time from the terminal's Withdraw panel; trade with MRSN as collateral. The mock stablecoins stay useful for testing wallets, transfers and contracts.
+Not from block 2,670,700 (16 Oct 2026, 11:13 UTC). Anyone can mint it, so from that block it counts 0 toward margin and new USDC deposits are refused. USDC you deposited can be withdrawn any time from the terminal's Withdraw panel; trade with MRSN as collateral. The mock stablecoins stay useful for testing wallets, transfers and contracts.
 
 ### What is the max supply of MRSN?
 
@@ -46,6 +46,16 @@ The supply **cap** is **2⁸⁹ − 1 wei ≈ 618.97M MRSN** (a Mersenne prime) 
 ### How do I deploy a contract to Mersennet?
 
 Use Hardhat or Foundry with Mersennet as a network. Add the RPC URL `https://rpc.mersennet.com` and Chain ID `131071`. See [Deploy with Hardhat](/developers/quick-start/hardhat/) and [Deploy with Foundry](/developers/quick-start/foundry/).
+
+### Does the EVM behave exactly like Ethereum?
+
+Not yet. On this testnet three values a contract can read differ from Ethereum:
+
+- `block.timestamp` is always `1`, not the block's time.
+- `blockhash(n)` does not return the real hash of block `n`.
+- `block.coinbase` is the zero address (`0x0`), not the block proposer.
+
+Contracts that depend on time or block hashes (vesting, time locks, auctions, commit-reveal, on-chain randomness) do not behave as on Ethereum yet; `block.number` is correct. A coming release changes this.
 
 ### What wallets are supported?
 
@@ -90,7 +100,7 @@ No, and possibly. Testnet MRSN and everything built on it exist to exercise the 
 
 ### What is Mersennet Trade?
 
-Mersennet Trade is the perpetuals trading terminal built on the on-chain CLOB precompile (`MersennetOrders`): explicit bid/ask price discovery, limit and market orders, every action a signed transaction. Its spot page is an off-chain preview for UX testing, not on-chain trading. See [Mersennet Trade](/ecosystem/trade/).
+Mersennet Trade is the perpetuals trading terminal built on the on-chain CLOB precompile (`MersennetOrders`): explicit bid/ask price discovery, limit and market orders, every action a signed transaction. The terminal has no spot trading: its spot page is not available (it answers 404). See [Mersennet Trade](/ecosystem/trade/).
 
 ## Security
 

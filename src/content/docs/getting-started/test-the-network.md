@@ -9,7 +9,7 @@ Everything on the Mersennet testnet is open to anyone: trading, staking, the val
 |---|---|---|---|
 | Get testnet MRSN | 1 min | a wallet | [1. Faucet](#1-get-testnet-mrsn) |
 | Trade perpetuals on the on-chain order book | 5 min | MRSN | [2. Trade](#2-trade) |
-| Run a full node | 5 min | a Linux server | [3. Run a node](#3-run-a-node) |
+| Run a full node | about 30 min | a Linux server | [3. Run a node](#3-run-a-node) |
 | Produce blocks as a validator | 5 min after step 3 | 1,000 MRSN | [4. Become a validator](#4-become-a-validator) |
 | Earn a share of block rewards without a server | 2 min | MRSN | [5. Delegate](#5-delegate) |
 | Deploy a contract | 10 min | Hardhat or Foundry | [6. Build](#6-build) |
@@ -37,8 +37,8 @@ The installer verifies the signed release, restores the latest state snapshot an
 
 The validator set is **permissionless** since block 1,348,200 (Mon 14 Sep 2026, 09:32 UTC). With your node verified, open [trade.mersennet.com/staking](https://trade.mersennet.com/staking) with the operator wallet, choose a self-stake of at least **1,000 MRSN** (one faucet claim) and press **Bond & register**. From the next hourly epoch your node signs blocks and earns block rewards.
 
-- The top **12** by self-stake + delegations are active, the top **50** from block 2,127,600 (Sat 3 Oct 2026); the rest are on standby.
-- Miss more than **20%** of your leader slots in an epoch and you sit out the next one (since block 1,569,600: three missed slots bench you for the rest of the epoch, and consecutive jails escalate 1, 2, 4, 8, 16, 24 epochs). Nothing is slashed for downtime; only equivocation is.
+- Up to **50** validators are active, ranked by self-stake + delegations (the limit was 12 until block 2,127,600, Sat 3 Oct 2026); the rest are on standby.
+- Miss more than **20%** of your leader slots in two epochs in a row and you sit out the next one: since block 3,720,600 a single bad epoch (a restart, an upgrade) does not jail you, and an epoch is judged only when you had at least 5 leader slots in it or were benched. Since block 1,569,600, three or more missed slots that are also at least a tenth of the slots you proposed bench you for the rest of the epoch, and consecutive jails escalate 1, 2, 4, 8, 16, 24 epochs. Downtime is never slashed (a validator that misses too many slots is jailed); penalties for double-signing are planned before mainnet.
 - Leave with one click; self-stake unbonds in **7,200 blocks (~4 h)**.
 - **Keep the node on the current release.** Consensus rules change at announced heights ([schedule](/getting-started/network-info/#protocol-upgrades)); the staking page shows *upgrade required* next to your node when it is behind, and the upgrade is the install command again.
 
@@ -50,7 +50,7 @@ No server? Delegate MRSN to any validator on the [staking page](https://trade.me
 
 ## 6. Build
 
-Mersennet is EVM-equivalent: Hardhat, Foundry, ethers and viem work unchanged. Deploy in ten minutes with the [Hardhat](/developers/quick-start/hardhat/) or [Foundry](/developers/quick-start/foundry/) quick start, call the order book from Solidity ([DeFi integration](/developers/contracts/defi-integration/)), or use the [JSON-RPC](/developers/rpc/methods/) and [SDKs](/developers/sdks/javascript/).
+The EVM runs Prague rules and Solidity tools work unchanged: Hardhat, Foundry, ethers and viem. On this testnet `block.timestamp`, `blockhash` and `block.coinbase` do not yet return what Ethereum returns, so contracts that depend on time or block hashes do not behave as on Ethereum yet; a coming release changes this ([details](/resources/faq/#does-the-evm-behave-exactly-like-ethereum)). Deploy in ten minutes with the [Hardhat](/developers/quick-start/hardhat/) or [Foundry](/developers/quick-start/foundry/) quick start, call the order book from Solidity ([DeFi integration](/developers/contracts/defi-integration/)), or use the [JSON-RPC](/developers/rpc/methods/) and [SDKs](/developers/sdks/javascript/).
 
 ## 7. Points
 
