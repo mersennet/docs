@@ -1,0 +1,14 @@
+[
+  {
+    "id": "GHSA-42h4-gpjh-8xhf",
+    "package": "domutils",
+    "reason": "Build tooling only (astro > svgo > css-select > domutils 3.x), run on our own SVG files while the site is built, never shipped to readers; css-select 6 has no release on a fixed domutils. Drop this entry once astro's svgo moves to css-select 7.",
+    "expires": "2027-02-28"
+  },
+  {
+    "id": "GHSA-67qx-9g9r-35qr",
+    "package": "domutils",
+    "reason": "Same path as above (getFeed() is not used by the build); drop together with it.",
+    "expires": "2027-02-28"
+  }
+]
