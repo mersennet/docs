@@ -2322,7 +2322,7 @@ The node ships its own benchmark: `cargo run --release -p mersennet --bin tps-be
 
 **Network capacity today:** at most a 30,000,000-gas block every 2 seconds, about 700 transfers or 200 orders a second (an order transaction is about 70,000 gas).
 
-**Gas cost reference** (EVM, Prague): Transfer = 21,000; SSTORE (cold) = 22,100; SLOAD = 2,100; CALL = 2,600 + 100/byte calldata; CREATE2 = 32,000; **CLOB placeOrder = 50,000** (precompile; about 70,000 gas for the whole order transaction).
+**Gas cost reference** (EVM, Prague): Transfer = 21,000; SSTORE (cold) = 22,100; SLOAD = 2,100; CALL = 2,600 (cold address) or 100 (warm), calldata 16 gas per non-zero byte and 4 per zero byte; CREATE2 = 32,000; **CLOB placeOrder = 50,000** (precompile; about 70,000 gas for the whole order transaction).
 
 **Comprehensive competitive comparison (v6.0):**
 

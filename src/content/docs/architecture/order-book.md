@@ -5,7 +5,7 @@ description: "MersennetOrders, the native on-chain order book at precompile 0x01
 
 ![Abstract illustration of an order book: glowing bid and ask depth bars meeting at the spread](/img/orderbook.webp)
 
-MersennetOrders is Mersennet's **native on-chain central limit order book (CLOB)**, a key differentiator that enables atomic DeFi strategies impossible on traditional chains. It is accessible to smart contracts via an EVM precompile at address `0x0000000000000000000000000000000000000100`.
+MersennetOrders is Mersennet's **native on-chain central limit order book (CLOB)**, so a contract can trade and settle against the book atomically, in the same transaction. It is accessible to smart contracts via an EVM precompile at address `0x0000000000000000000000000000000000000100`.
 
 ## Overview
 
@@ -305,4 +305,4 @@ Price-time priority:
 | **Shared state** | EVM and CLOB see the same balances and positions |
 | **Full trading lifecycle** | Orders (incl. post-only/GTD), permissionless market listing, MRSN-collateral margin, all via standard Solidity calls |
 
-Few chains offer atomic EVM + order-book interaction in a single transaction. Mersennet enables institutional-grade DeFi strategies (vaults, arbitrage, market making) that are infeasible elsewhere.
+Few chains offer atomic EVM + order-book interaction in a single transaction. Vaults, arbitrage and market-making contracts can quote, fill and settle in one transaction.
