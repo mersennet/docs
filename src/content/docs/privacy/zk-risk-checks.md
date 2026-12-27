@@ -45,6 +45,6 @@ Because the target position is identified only inside the ZK proof and bids are 
 
 - **Solvency is enforced**: the margin proof is checked by the chain's configured verifier (see the [verifier status note](/privacy/shielded-accounts/); cryptographic soundness requires prover-enabled builds); an invalid position cannot be admitted.
 - **No double-spend**: liquidation settles the position's nullifier, the same primitive that protects [shielded accounts](/privacy/shielded-accounts/).
-- **Verifiable end to end**: the resulting state transition is captured in the block's [SP1 state proof](/privacy/state-proofs/).
+- **Verifiable end to end**: liquidation executions enter the block's [SP1 state proof](/privacy/state-proofs/) today, alongside shielded transfers, shields and unshields; shielded orders and liquidation claims do not enter it yet.
 
 See the [Shielded JSON-RPC reference](/developers/privacy/shielded-rpc/) for the exact liquidation and order payloads.

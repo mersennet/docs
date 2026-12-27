@@ -13,8 +13,8 @@ description: "The Mersennet whitepaper: a Layer 1 that combines EVM execution wi
 
 ## Preface
 
-:::note[Design versus deployment (updated 20 Sep 2026)]
-This paper describes the protocol design. Where the public testnet differs today, the live behaviour is: **leader-gated BFT PoS** with a deterministic, stake-agnostic round-robin leader per height, one signed finality vote per validator and finality at >2/3 of stake (the two-round prevote/precommit pipeline, stake-weighted proposer election and HotStuff-2 are the roadmap path, not what runs); an **open validator set** through the staking precompile at `0x…0400` since block 1,348,200 (1,000 MRSN minimum self-stake, top 12 by stake (50 from block 2,127,600), 1,800-block epochs, 7,200-block unbonding; the live set is on the [explorer](https://explorer.mersennet.com/validators)); **downtime is never slashed** (it is benched and jailed) and only equivocation is; P2P messages are signed but **not encrypted** (Noise is planned); the public testnet runs the `sled` storage backend. Section 22 keeps the implementation record current.
+:::note[Design versus deployment (updated 27 Dec 2026)]
+This paper describes the protocol design. Where the public testnet differs today, the live behaviour is: **leader-gated BFT PoS** with a deterministic, stake-agnostic round-robin leader per height, one signed finality vote per validator and finality at >2/3 of stake (the two-round prevote/precommit pipeline, stake-weighted proposer election and HotStuff-2 are the roadmap path, not what runs); an **open validator set** through the staking precompile at `0x…0400` since block 1,348,200 (1,000 MRSN minimum self-stake, up to 50 active validators by stake since block 2,127,600 (12 before), 1,800-block epochs, 7,200-block unbonding; the live set is on the [explorer](https://explorer.mersennet.com/validators)); **downtime is never slashed** (missed slots lead to benching and jailing) and penalties for double-signing are planned before mainnet; P2P messages are signed but **not encrypted** (Noise is planned); the public testnet runs the `sled` storage backend. Features that are implemented in the codebase but not active on the testnet are marked as such below; sections 13.7 and 18.5 list known limitations, and the [changelog](/resources/changelog/) keeps the implementation record current.
 :::
 
 This document is a technical whitepaper describing the Mersennet protocol, a Layer 1 blockchain that unifies EVM execution with native order matching. It is intended as a specification of the system's design, architecture, and rationale. It is not a formal specification in the sense of the Ethereum Yellow Paper; parameters and mechanisms may evolve based on implementation experience and community feedback. Non-core aspects such as API bindings, client libraries, and operator tooling are documented elsewhere. This whitepaper draws structural inspiration from foundational works including the [Bitcoin whitepaper](https://bitcoin.org/bitcoin.pdf) [1], [Ethereum whitepaper](https://ethereum.org/whitepaper/) [2], [Solana](https://solana.com/solana-whitepaper.pdf) [3], and [Polkadot](https://assets.polkadot.network/Polkadot-whitepaper.pdf) [4].
@@ -25,29 +25,29 @@ This document is a technical whitepaper describing the Mersennet protocol, a Lay
 
 ## Abstract
 
-We propose Mersennet, a novel Layer 1 blockchain that **decouples the consensus layer from a multi-domain execution model**. Unlike single-domain chains (Bitcoin, Ethereum) or multi-chain frameworks (Polkadot, Cosmos), Mersennet embeds a deterministic order matching engine (MersennetOrders) alongside the EVM within a **single canonical state**, enabling atomic cross-domain workflows that are infeasible on separate chains. The system finalizes blocks via **BFT proof-of-stake** consensus (two-round prevote/precommit with stake-weighted proposer election) and escalating slashing, implements EIP-1559 fee markets, and provides a cross-domain bridge for ordered message passing. A two-phase **HotStuff-2** pipeline is implemented in the node as the optimized upgrade path (benchmarked at sub-200ms finality).
+We propose Mersennet, a novel Layer 1 blockchain that **decouples the consensus layer from a multi-domain execution model**. Unlike single-domain chains (Bitcoin, Ethereum) or multi-chain frameworks (Polkadot, Cosmos), Mersennet embeds a deterministic order matching engine (MersennetOrders) alongside the EVM within a **single canonical state**, enabling atomic cross-domain workflows that are infeasible on separate chains. The system finalizes blocks via **leader-gated BFT proof-of-stake** consensus (a round-robin leader over the address-sorted active set and one signed finality vote per validator; a block is final once votes from more than 2/3 of the active stake arrive), implements EIP-1559 fee markets, and provides a cross-domain bridge for ordered message passing. A two-phase **HotStuff-2** pipeline is implemented in the codebase as a design option; it is not active on the testnet.
 
-**v7.0 builds on v6.0's five breakthrough capabilities with production-grade infrastructure:**
+**v7.0 builds on v6.0's five capabilities (their status on the testnet is noted):**
 
-1. **Parallel EVM Execution**: Optimistic concurrency control (Block-STM / Grevm pattern) with static dependency analysis, multi-version memory, and conflict detection, enabling multi-core transaction processing while maintaining sequential semantics.
-2. **CLOB Precompile** (`0x0100`): The first EVM precompile that gives Solidity smart contracts direct, atomic access to a native order book, enabling composable DeFi strategies (vault → order → fill → callback) in a single transaction.
-3. **BFT Proof-of-Stake Consensus**: Single-round finality votes over a leader-gated proposal today (final at >2/3 of stake), designed to evolve into two-round prevote/precommit finality with stake-weighted proposer rotation. A two-phase **HotStuff-2** pipeline is implemented as the optimized upgrade path (≈33% lower latency than three-phase CometBFT, with linear message complexity and optimistic responsiveness), exercised in benchmarks.
-4. **Frequent Batch Auctions (FBA)**: Uniform-price discrete auctions that eliminate front-running and MEV extraction from order matching. Transactions within a batch window are indistinguishable by arrival time.
-5. **Commit-Reveal MEV Protection**: Two-phase transaction submission for EVM where users commit a hash before revealing the transaction, preventing sandwich attacks and information leakage.
+1. **Parallel EVM Execution**: Optimistic concurrency control (Block-STM / Grevm pattern) with static dependency analysis, multi-version memory, and conflict detection, designed for multi-core transaction processing while maintaining sequential semantics. *Implemented in the codebase, not active on the testnet: blocks execute sequentially.*
+2. **CLOB Precompile** (`0x0100`): A native order book precompile in the EVM that gives Solidity smart contracts direct, atomic access to the order book, enabling composable DeFi strategies (vault → order → fill → callback) in a single transaction. *Live on the testnet.*
+3. **BFT Proof-of-Stake Consensus**: Single-round finality votes over a leader-gated proposal (final at more than 2/3 of active stake). Two-round prevote/precommit finality with stake-weighted proposer rotation, and a two-phase **HotStuff-2** pipeline (linear message complexity, optimistic responsiveness), are design options; HotStuff-2 is implemented in the codebase, not active on the testnet.
+4. **Frequent Batch Auctions (FBA)**: Uniform-price discrete auctions designed to remove front-running and MEV extraction from order matching. Transactions within a batch window are indistinguishable by arrival time. *Implemented in the codebase, not active on the testnet: markets match continuously.*
+5. **Commit-Reveal MEV Protection**: Two-phase transaction submission for EVM where users commit a hash before revealing the transaction, designed against sandwich attacks and information leakage. *Implemented in the codebase, not active on the testnet.*
 
 **v7.0 additions:**
 
-6. **Production Storage Engine (redb)**: ACID-compliant, pure-Rust MVCC storage replacing dev-grade sled, with pluggable backend via `StateBackend` trait.
-7. **Account Abstraction (ERC-4337)**: UserOperation bundling, EntryPoint validation, paymaster support, and smart contract wallet infrastructure for institutional UX.
-8. **Cross-Chain Bridge Infrastructure**: Multi-chain deposit/withdrawal with relayer verification, supporting Ethereum, Arbitrum, Optimism, Base, and custom chains.
+6. **Optional Storage Engine (redb)**: ACID-compliant, pure-Rust MVCC storage, selectable through the pluggable `StateBackend` trait. `sled` is the default and the production backend of the testnet.
+7. **Account Abstraction (ERC-4337)**: UserOperation bundling, EntryPoint validation, paymaster support, and smart contract wallet infrastructure for institutional UX. *Implemented in the codebase, not active on the testnet.*
+8. **Cross-Chain Bridge Infrastructure**: Multi-chain deposit/withdrawal with relayer verification, supporting Ethereum, Arbitrum, Optimism, Base, and custom chains. *Implemented in the codebase, not active on the testnet.*
 9. **WebSocket Subscriptions**: Real-time event streaming for blocks, transactions, logs, MersennetOrders trades, order book updates, and batch auction results.
-10. **Noise Protocol Encryption**: Authenticated, encrypted P2P communication using Noise_XX_25519_ChaChaPoly_BLAKE2s.
-11. **ZK State Proofs**: SP1 state-transition proofs with batch aggregation and checkpoints; the public testnet runs the pipeline with the development prover.
-12. **Block Pipeline**: Overlapping execution and consensus for doubled throughput (Monad-class pipelining).
+10. **Noise Protocol Encryption**: Authenticated, encrypted P2P communication using Noise_XX_25519_ChaChaPoly_BLAKE2s. *Reserved, not active: P2P messages are signed but not encrypted.*
+11. **ZK State Proofs**: SP1 state-transition proofs with batch aggregation and checkpoints. On the testnet the per-block proof is a development-prover proof of the shielded pool's transition (empty until the privacy hard fork), not of the whole state; ZK checkpoints are implemented in the codebase, not active on the testnet.
+12. **Block Pipeline**: Overlapping execution and consensus (Monad-style pipelining). *Implemented in the codebase, not active on the testnet.*
 13. **TypeScript SDK**: Full client library for JSON-RPC, WebSocket subscriptions, and ABI-encoded CLOB precompile interaction.
 14. **Block Explorer**: Standalone web UI for visualizing blocks, transactions, order books, and validator status.
 
-By unifying general-purpose smart contracts with institutional-grade order books, parallel execution, and MEV-resistant matching, Mersennet enables new applications in real-world asset tokenization, institutional credit, and decentralized derivatives trading.
+By unifying general-purpose smart contracts with a native order book in one state, Mersennet enables new applications in real-world asset tokenization, institutional credit, and decentralized derivatives trading.
 
 **Keywords:** Blockchain, EVM, Order Matching, Proof-of-Stake, Cross-Domain Bridge, Deterministic Execution, Fee Markets, RWA, Institutional Credit, Parallel Execution, HotStuff-2, CLOB Precompile, Frequent Batch Auctions, MEV Protection
 
@@ -71,11 +71,11 @@ By unifying general-purpose smart contracts with institutional-grade order books
 | **BASE** | Optimistic Rollup | EVM (L2) | Contract-based | No | N/A | L2 finality depends on L1 |
 | **XDC Network** | XDPoS | EVM-compatible | Contract-based | No | N/A | Limited DeFi ecosystem |
 | **TRON** | DPoS | TVM (EVM-like) | Contract-based | No | N/A | Centralization concerns |
-| **Mersennet** | **Leader-gated BFT PoS (HotStuff-2 as upgrade path)** | **Parallel EVM + MersennetOrders + Bridge** | **Native, same state + FBA** | **Yes (Block-STM)** | **Precompile (atomic)** | New architecture, unproven at scale |
+| **Mersennet** | **Leader-gated BFT PoS (HotStuff-2 designed)** | **EVM + MersennetOrders + Bridge** | **Native, same state** (FBA designed) | Designed (Block-STM), not active | **Precompile (atomic)** | New architecture, unproven at scale |
 
 **Decoupling insight (Polkadot):** Polkadot separates *canonicality* (which history is valid) from *validity* (whether state transitions are correct). Mersennet adopts a related insight: *execution domains* (EVM, MersennetOrders) can be distinct while sharing a single canonicality layer and state root.
 
-**Mersennet's contribution:** The first L1 to embed a **parallel EVM** and a native CLOB in **one block, one state, one finality**, with a precompile enabling **atomic** EVM ↔ CLOB interaction in a **single transaction**. This avoids the composability gap of separate chains (dYdX), the async latency of dual-execution designs (Hyperliquid's HyperEVM reads previous-block state and CoreWriter actions are delayed by seconds), the performance gap of EVM-only CLOBs, and the centralization of off-chain matching (Vertex). The combination of parallel execution (Monad/Sei-class throughput), native order matching (~7.5x faster than Hyperliquid), true atomic composability (no other chain achieves this), MEV-resistant batch auctions, and full EVM ecosystem compatibility is unique among all existing architectures.
+**Mersennet's contribution:** An L1 that embeds the EVM and a native CLOB in **one block, one state, one finality**, with a native order book precompile in the EVM enabling **atomic** EVM ↔ CLOB interaction in a **single transaction**. This avoids the composability gap of separate chains (dYdX), the async latency of dual-execution designs (Hyperliquid's HyperEVM reads previous-block state and CoreWriter actions are delayed by seconds), the performance gap of EVM-only CLOBs, and the centralization of off-chain matching (Vertex). Parallel execution and MEV-resistant batch auctions are designed on top of this base (implemented in the codebase, not active on the testnet).
 
 ---
 
@@ -186,7 +186,7 @@ Traditional blockchain architectures therefore face a fundamental tension: **gen
 Mersennet addresses this by architecting a **unified system** that maintains full EVM compatibility while embedding a deterministic, high-throughput order matching engine. This dual-domain approach enables:
 
 - **Composability**: Smart contracts can interact with order books, positions, and market data
-- **Performance**: Deterministic matching with sub-second finality suitable for trading
+- **Performance**: Deterministic matching with ~2-second finality suitable for trading
 - **Security**: Unified consensus and state model ensures atomicity across domains
 - **Flexibility**: Cross-domain bridge enables complex workflows spanning both execution environments
 
@@ -195,7 +195,7 @@ Mersennet addresses this by architecting a **unified system** that maintains ful
 1. **Determinism**: All state transitions must be fully deterministic and verifiable
 2. **Atomicity**: Cross-domain operations must be atomic within a single block
 3. **Composability**: EVM contracts and MersennetOrders must seamlessly interoperate
-4. **Security**: Economic security through staking and slashing mechanisms
+4. **Security**: Economic security through staking and validator penalties
 5. **Performance**: Optimized for both general computation and high-frequency operations
 6. **Transparency**: All state transitions and events are publicly verifiable
 
@@ -205,13 +205,13 @@ Mersennet addresses this by architecting a **unified system** that maintains ful
 - **Deterministic Matching**: Price-time priority matching engine with provable correctness
 - **Cross-Domain Bridge**: Ordered message queues with nonce-based replay protection
 - **Adaptive Fee Market**: EIP-1559-style base fee with elasticity parameters
-- **Escalating Slashing**: Progressive penalties based on validator offense history
+- **Benching and Jailing**: downtime is never slashed; missed slots lead to benching and escalating jails, and penalties for double-signing are planned before mainnet
 - **Hot Configuration**: Runtime parameter updates without node restarts
-- **Parallel EVM Execution** *(v6.0)*: Block-STM optimistic concurrency control with static dependency analysis, multi-version memory (MVCC), and automatic fallback to sequential execution on conflict
-- **HotStuff-2 Consensus** *(v6.0)*: Two-phase BFT protocol with linear communication complexity, optimistic responsiveness, and 33% lower finality latency than three-phase CometBFT
-- **CLOB Precompile** *(v6.0)*: EVM precompile at address `0x0100` enabling Solidity smart contracts to atomically place orders, cancel orders, deposit/withdraw collateral, and query positions: the first native EVM ↔ order book bridge
-- **Frequent Batch Auctions** *(v6.0)*: Uniform-price discrete auctions for MersennetOrders that eliminate front-running by executing all orders within a batch window at a single clearing price
-- **Commit-Reveal MEV Protection** *(v6.0)*: Two-phase EVM transaction submission with cryptographic commitment, preventing sandwich attacks and transaction information leakage
+- **Parallel EVM Execution** *(v6.0, implemented in the codebase, not active on the testnet)*: Block-STM optimistic concurrency control with static dependency analysis, multi-version memory (MVCC), and automatic fallback to sequential execution on conflict
+- **HotStuff-2 Consensus** *(v6.0, implemented in the codebase, not active on the testnet)*: Two-phase BFT protocol with linear communication complexity and optimistic responsiveness
+- **CLOB Precompile** *(v6.0)*: EVM precompile at address `0x0100` enabling Solidity smart contracts to atomically place orders, cancel orders, deposit/withdraw collateral, and query positions: a native order book precompile in the EVM
+- **Frequent Batch Auctions** *(v6.0, implemented in the codebase, not active on the testnet)*: Uniform-price discrete auctions for MersennetOrders, designed to remove front-running by executing all orders within a batch window at a single clearing price
+- **Commit-Reveal MEV Protection** *(v6.0, implemented in the codebase, not active on the testnet)*: Two-phase EVM transaction submission with cryptographic commitment, designed against sandwich attacks and transaction information leakage
 
 ---
 
@@ -224,7 +224,7 @@ Mersennet consists of four primary execution domains unified under a single cons
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │                    BFT Proof-of-Stake Consensus Layer               │
-│  (Prevote/Precommit BFT, stake-weighted proposer, slashing)         │
+│  (Round-robin leader, one finality vote each, >2/3 of stake)        │
 └─────────────────────────────────────────────────────────────────────┘
                                 │
           ┌─────────────────────┼─────────────────────┐
@@ -249,27 +249,29 @@ Mersennet consists of four primary execution domains unified under a single cons
                             │
                 ┌───────────▼───────────┐
                 │   Unified State DB    │
-                │  (redb/sled backend)  │
+                │ (sled; redb optional) │
                 │   Binary Merkle Tree   │
                 └───────────────────────┘
 ```
+
+Parallel execution (Block-STM), the FBA engine and the commit-reveal pool are implemented in the codebase, not active on the testnet: blocks execute sequentially and markets match continuously.
 
 ### 2.2 Component Breakdown
 
 #### 2.2.1 Execution Engine
 - **EVM Runtime**: Full EVM compatibility using revm (Prague spec)
-- **Parallel Execution** *(v6.0)*: Block-STM optimistic concurrency with dependency analysis, multi-version memory, and automatic fallback
+- **Parallel Execution** *(v6.0)*: Block-STM optimistic concurrency with dependency analysis, multi-version memory, and automatic fallback (implemented in the codebase, not active on the testnet: transactions execute sequentially)
 - **CLOB Precompile** *(v6.0)*: Native EVM precompile at `0x0100` for atomic order book interaction from Solidity
 - **Transaction Processing**: Multi-pool mempool (pending/queued/base_fee), validation pipeline, receipt generation
-- **State Management**: Account balances, storage, contract code with incremental dirty-account tracking
+- **State Management**: Account balances, storage, contract code; every commit rewrites the full state image and recomputes the root
 - **Gas Metering**: EIP-1559 fee market with base fee adjustment
 
 #### 2.2.2 MersennetOrders Engine
 - **Matching Engine**: Deterministic price-time priority matching with match-time margin validation
-- **Frequent Batch Auctions** *(v6.0)*: Uniform-price discrete auctions for MEV-resistant order execution
-- **Risk Engine**: Margin calculations, liquidation, insurance fund, auto-deleveraging (ADL)
+- **Frequent Batch Auctions** *(v6.0)*: Uniform-price discrete auctions for MEV-resistant order execution (implemented in the codebase, not active on the testnet)
+- **Risk Engine**: Margin calculations, liquidation, insurance fund and bad-debt accounting (auto-deleveraging is implemented in the codebase, not active on the testnet)
 - **Order Books**: BTreeMap-based price levels with FIFO ordering
-- **Market Management**: Market creation, tick/lot size enforcement, market halt/resume
+- **Market Management**: Market creation, each market's published price step and order size, market halt/resume
 - **Position Management**: VWAP entry pricing, realized/unrealized PnL tracking
 
 #### 2.2.3 Bridge System
@@ -277,14 +279,15 @@ Mersennet consists of four primary execution domains unified under a single cons
 - **Domain Routing**: MersennetOrders ↔ MersennetEVM message passing
 - **Replay Protection**: Nonce sequencing prevents duplicate processing
 - **Queue Limits**: Configurable maximum queue lengths
-- **Commit-Reveal Pool** *(v6.0)*: Two-phase MEV protection for EVM transactions
+- **Commit-Reveal Pool** *(v6.0)*: Two-phase MEV protection for EVM transactions (implemented in the codebase, not active on the testnet)
 
 #### 2.2.4 Consensus Engine
-- **HotStuff-2 Protocol** *(v6.0)*: Two-phase BFT with Quorum Certificates, linear message complexity, and optimistic responsiveness
-- **Legacy CometBFT**: Three-phase Prevote/Precommit/Commit (retained for backward compatibility)
-- **Validator Set**: Staked validators; deterministic round-robin proposer selection today (stake-weighted selection is the roadmap design)
-- **Finality**: 2/3 stake-weighted voting with 2-chain commit rule
-- **Slashing**: Economic penalties with escalation, jailing, and tombstoning
+- **Live protocol**: leader-gated BFT. A round-robin leader over the address-sorted active set (benched validators skipped) proposes each block; every validator re-executes it and signs one finality vote
+- **HotStuff-2 Protocol** *(v6.0)*: Two-phase BFT with Quorum Certificates, linear message complexity, and optimistic responsiveness (implemented in the codebase, not active on the testnet)
+- **Two-round BFT**: Prevote/Precommit design option (not what the testnet runs)
+- **Validator Set**: Staked validators; deterministic round-robin proposer selection (stake-weighted selection is a design option)
+- **Finality**: a block is final once signed votes from more than 2/3 of the active stake (⌊2S/3⌋ + 1) are observed
+- **Penalties**: downtime is never slashed (missed slots lead to benching and jailing); penalties for double-signing are planned before mainnet
 - **Rewards**: Block rewards distributed proportionally to stake with halving schedule
 
 ### 2.3 Block Structure
@@ -328,14 +331,14 @@ Where:
 
 The transition function $\mathcal{T}$ executes in phases:
 
-1. **Transaction Selection**: Select transactions from multi-pool mempool by fee priority; drain commit-reveal pool for revealed transactions
-2. **Dependency Analysis** *(v6.0)*: Analyze transaction read/write sets; group non-conflicting transactions for parallel execution
-3. **Parallel EVM Execution** *(v6.0)*: Execute independent transaction groups in parallel on forked DB snapshots using Block-STM; validate via MVCC; merge results (falls back to sequential if < 8 txs or on conflict)
-4. **Batch Auction Execution** *(v6.0)*: Execute pending Frequent Batch Auctions across all markets; apply fills to MersennetOrders state
-5. **MersennetOrders Matching**: Process remaining order submissions, match orders, update positions
-6. **Bridge Processing**: Dequeue and process bridge messages
-7. **Consensus Finalization**: Finality votes over the proposed block (>2/3 of stake); HotStuff-2 rounds (propose → vote → QC → 2-chain commit) are the benchmarked upgrade path; apply slashing
-8. **State Commit**: Compute Merkle state root (incremental, dirty accounts only), persist to database
+1. **Transaction Selection**: Select transactions from multi-pool mempool by fee priority (draining a commit-reveal pool is designed, not active on the testnet)
+2. **Dependency Analysis** *(v6.0, implemented in the codebase, not active on the testnet)*: Analyze transaction read/write sets; group non-conflicting transactions for parallel execution
+3. **EVM Execution**: Execute transactions in order in revm; MersennetOrders precompile calls (orders, collateral) run inside this step, and orders match in their own call. *(v6.0 design, implemented in the codebase, not active on the testnet: execute independent transaction groups in parallel on forked DB snapshots using Block-STM, validate via MVCC and merge results, falling back to sequential if < 8 txs or on conflict.)*
+4. **Batch Auction Execution** *(v6.0, implemented in the codebase, not active on the testnet)*: Execute pending Frequent Batch Auctions across all markets; apply fills to MersennetOrders state
+5. **MersennetOrders Matching**: Orders match inside their precompile call (step 3) by price-time priority and update positions
+6. **Bridge Queues**: Collateral moves happen inside the precompile call; the bridge queues are part of the state root, and there is no separate bridge processing step today
+7. **Consensus Finalization**: Finality votes over the proposed block (more than 2/3 of active stake); HotStuff-2 rounds (propose → vote → QC → 2-chain commit) are a design option, implemented in the codebase, not active on the testnet; missed slots are counted for benching and jailing
+8. **State Commit**: Rewrite the full state image, recompute the Merkle state root, persist to database
 9. **Event Indexing**: Index domain events for querying
 
 #### 2.4.1 Block Validation Algorithm (Pseudocode)
@@ -355,7 +358,7 @@ The algorithm for validating a block $B_t$ at height $t$ can be expressed as:
 6. Dequeue bridge messages; for each message M_k:
      S = APPLY_BRIDGE(S, M_k)
 7. Run consensus finality rounds on B_t.hash.
-8. If finality fails (e.g., <2/3 stake), reject block.
+8. If finality fails (votes from no more than 2/3 of active stake), reject block.
 9. Apply validator changes (stake, unbond, slash).
 10. Distribute block rewards to validators.
 11. Compute state_root = H(S).
@@ -419,28 +422,26 @@ $$Message = (nonce \in \mathbb{N}, from \in \{MersennetOrders, MersennetEVM\}, t
 
 ### 3.2 State Root Computation
 
-The state root $R$ commits all three domains:
+The state root $R$ commits all three domains in **one binary Merkle tree** over sorted key/value pairs:
 
-$$R = H\left( H(S_{evm}) \,||\, H(S_{orders}) \,||\, H(S_{bridge}) \,||\, \text{height} \,||\, R_{prev} \right)$$
+$$R = \text{MerkleRoot}\left( H(k_1 \,||\, v_1), H(k_2 \,||\, v_2), \ldots, H(k_n \,||\, v_n) \right), \quad k_1 < k_2 < \cdots < k_n$$
 
-Where $H: \mathbb{B}^* \rightarrow \mathbb{B}_{32}$ is Keccak-256, $||$ denotes concatenation, and $R_{prev}$ is the previous block's state root. The inclusion of height and $R_{prev}$ binds the root to the chain history.
-
-Equivalently, for a flat key-value representation:
-$$R = H\left( \text{sort}\left( \{(k, v) : k \in \text{keys}(S)\} \right) \right)$$
+Where $H: \mathbb{B}^* \rightarrow \mathbb{B}_{32}$ is Keccak-256 and $||$ denotes concatenation. The pairs come from six trees: accounts, storage (each slot is its own leaf; there is no per-account storage trie), the MersennetOrders state, the validator registry and the two bridge queues. The root includes neither the height nor the previous root: the block hash links each block to its parent.
 
 The computation proceeds as:
-1. Serialize all accounts, storage, markets, orders, positions, and bridge messages
+1. Collect every key/value pair of accounts, storage slots, the MersennetOrders state, the validator registry and the bridge queues (records are bincode-encoded; a storage value is its 32-byte word)
 2. Sort by key (lexicographically)
-3. Compute Keccak-256 hash of concatenated serialized data
-4. Include height and previous state root in final hash
+3. Hash each pair: $H(k \,||\, v)$
+4. Build a binary Merkle tree from the leaf hashes; its root is the state root
 
 ### 3.3 Persistence Layer
 
-State is persisted through a pluggable `StateBackend` trait with two embedded key-value backends: **redb** (ACID/MVCC, the production choice since v7.0) and **sled** (the original development backend, still selectable via config). Both expose the same tree layout:
+State is persisted through a pluggable `StateBackend` trait with two embedded key-value backends: **sled** (the default, and the backend of the public testnet and its snapshots) and **redb** (ACID/MVCC, optional, selectable via config). Both expose the same tree layout:
 
 - **Accounts Tree**: `accounts` - Maps addresses to account records
 - **Storage Tree**: `storage` - Maps (address, slot) to values
 - **MersennetOrders Tree**: `mersennet_orders` - Serialized MersennetOrders state snapshot
+- **Validator Registry Tree**: `validator_registry` - Open validator set
 - **Bridge Trees**: `bridge_orders_to_evm`, `bridge_evm_to_orders` - Queue snapshots
 
 Each tree is flushed atomically on block commit, ensuring consistency.
@@ -476,15 +477,15 @@ Following conventions from Tendermint, Solana, and Ethereum 2.0:
 
 | Term | Definition |
 |------|------------|
-| **Validator** | A node that has staked tokens and participates in consensus by broadcasting prevotes and precommits |
+| **Validator** | A node that has staked tokens and participates in consensus by re-executing each block and broadcasting a signed finality vote |
 | **Stake** | Tokens locked in a bonding account; voting power is proportional to stake |
-| **Proposer** | The validator designated to propose a block at a given height; selected round-robin |
-| **Prevote** | A signed message indicating support for a block hash in the first phase of a finality round |
-| **Precommit** | A signed message indicating commitment to a block hash after observing 2/3 prevotes |
-| **Finality** | A block is finalized when 2/3 of stake has both prevoted and precommitted; finalized blocks are irreversible under honest majority |
-| **Slashing** | Economic penalty (stake loss) for Byzantine behavior: double-signing or timeout |
-| **Unbonding** | Process of withdrawing stake; requires waiting through an unbonding period during which stake remains slashable |
-| **Super majority** | 2/3 of total stake; threshold for finality and governance quorum |
+| **Proposer** | The validator designated to propose a block at a given height; selected round-robin over the address-sorted active set |
+| **Finality vote** | A signed message over `(height, blockHash)` that a validator gossips after re-executing the block |
+| **Prevote / Precommit** | Messages of the two-round design option (prevote, then precommit after 2/3 prevotes); not used on the testnet |
+| **Finality** | A block is finalized when signed finality votes from more than 2/3 of the active stake (⌊2S/3⌋ + 1) are observed; finalized blocks never roll back under honest majority |
+| **Slashing** | Economic penalty (stake loss) for Byzantine behavior. Downtime is never slashed (missed slots lead to benching and jailing); penalties for double-signing are planned before mainnet |
+| **Unbonding** | Process of withdrawing stake; requires waiting through an unbonding period (7,200 blocks on the testnet) |
+| **Super majority** | More than 2/3 of the active stake; threshold for finality |
 
 ### 4.2 Proof-of-Stake Overview
 
@@ -492,8 +493,8 @@ Mersennet uses a Proof-of-Stake (PoS) consensus mechanism with the following pro
 
 - **Validator Set**: Dynamic set of staked validators
 - **Proposer Selection**: Round-robin based on block height
-- **Finality**: 2/3 stake-weighted voting threshold
-- **Slashing**: Economic penalties for misbehavior
+- **Finality**: more than 2/3 of active stake (⌊2S/3⌋ + 1)
+- **Penalties**: benching and jailing for downtime (never slashed); penalties for double-signing planned before mainnet
 - **Unbonding**: Time-locked stake withdrawal
 
 ### 4.3 Validator Model
@@ -512,56 +513,49 @@ $$S_{\mathrm{total}}(t) = \sum_{v \in V_t} s_v$$
 
 ### 4.4 Proposer Selection
 
-The proposer for block at height $h$ is selected deterministically. Let $L_t = (v_1, v_2, \ldots, v_n)$ be the ordered list of validators at height $t$ (e.g., by address). Then:
+The proposer for block at height $h$ is selected deterministically. Let $L_t = (v_1, v_2, \ldots, v_n)$ be the active set at height $t$ sorted by address, without the validators benched for the rest of the epoch. Then:
 
-$$\text{proposer}(h) = L_t[(h \bmod n) + 1]$$
+$$\text{proposer}(h, r) = L_t[((h + r) \bmod n) + 1]$$
 
-where $n = |V_t|$. Equivalently, $\text{proposer}(h) = v_{(h \bmod n) + 1}$.
+where $n$ is the length of $L_t$ and $r$ is the round (0 unless the elected leader timed out). The selection does not weigh stake.
 
 This ensures fair rotation and prevents proposer centralization.
 
-### 4.5 Finality Rounds
+### 4.5 Finality Votes
 
-Each block undergoes finality rounds to achieve Byzantine Fault Tolerant (BFT) consensus:
+Each block is finalized by signed finality votes, which give Byzantine Fault Tolerant (BFT) finality in one voting step:
 
-#### 4.5.1 Round Structure
+#### 4.5.1 Vote Structure
 
-A finality round consists of two phases:
-
-1. **Prevote Phase**: Validators broadcast prevote messages for the block hash
-2. **Precommit Phase**: Validators broadcast precommit messages after observing 2/3 prevotes
+After re-executing a block, each validator signs one finality vote over $(height, blockHash)$ and gossips it. Every node counts the stake behind the votes it has seen for that hash. (A two-round design, with a prevote phase and a precommit phase after 2/3 prevotes, is a design option; it is not what the testnet runs.)
 
 #### 4.5.2 Voting Threshold
 
 The finality threshold is:
 $$T = \left\lfloor \frac{2 \cdot S_{total}}{3} \right\rfloor + 1$$
 
-A block is finalized when:
-- $S_{prevote} \geq T$ (2/3 stake prevoted)
-- $S_{precommit} \geq T$ (2/3 stake precommitted)
-
-Where $S_{prevote}$ and $S_{precommit}$ are the stake-weighted vote counts.
+where $S_{total}$ is the stake of the active set. A block is finalized when $S_{votes} \geq T$, where $S_{votes}$ is the stake of the validators whose finality votes for its hash have been observed.
 
 #### 4.5.3 Round Timeout
 
-If a round fails to finalize within $timeout_{ms}$ milliseconds, the next round begins with the next leader. On the live network a validator that misses its leader slots is **benched and then jailed, never slashed**; the timeout penalty below is a dormant parameter kept for the two-round design.
+If the elected leader does not produce a block in time (about 8 seconds on the testnet: 3 block times + 2 s), every node moves to the next round, which rotates leadership to the next validator. On the live network a validator that misses its leader slots is **benched and then jailed, never slashed**; the timeout penalty below is a dormant parameter kept for the two-round design.
 
-### 4.6 Slashing Mechanism
+### 4.6 Penalties
 
-Slashing penalizes validators for consensus violations:
+Downtime is **never slashed**: missed slots lead to benching and jailing (§4.9). Penalties for double-signing are planned before mainnet. The parameters below describe that planned design and may change before mainnet.
 
-#### 4.6.1 Slashing Types
+#### 4.6.1 Planned Penalty Types
 
-1. **Double-Sign Slashing**: Validator signs conflicting blocks at the same height/round
-2. **Timeout Slashing**: Validator prevotes but fails to precommit
+1. **Double-Sign**: Validator signs conflicting blocks at the same height/round
+2. **Timeout**: a dormant parameter; downtime is benched and jailed instead
 
-#### 4.6.2 Base Penalties
+#### 4.6.2 Base Penalties (planned)
 
-Base penalty rates (in basis points):
+Base penalty rates (in basis points), as carried in the node configuration:
 - Double-sign: $P_{double} = 500$ bps (5% of stake)
 - Timeout: $P_{timeout} = 100$ bps (1% of stake), dormant; not applied on the live network (downtime → benching/jail)
 
-#### 4.6.3 Escalation Mechanism
+#### 4.6.3 Escalation Mechanism (planned)
 
 Penalties escalate based on:
 - **Offense Count**: Number of previous offenses by the validator
@@ -580,9 +574,9 @@ Where:
 Final slash amount:
 $$slashAmount = stake \cdot \frac{P_{escalated}}{10,000}$$
 
-#### 4.6.4 Slashing Execution
+#### 4.6.4 Slashing Execution (planned)
 
-Slashing proceeds in order:
+In the planned design, slashing proceeds in order:
 1. Slash from unbonding queue (if any)
 2. Slash from active stake
 3. Remove validator if stake reaches zero
@@ -595,7 +589,7 @@ $$unlockHeight = currentHeight + unbondingPeriod$$
 
 Default unbonding period in the consensus engine: 2 blocks (configurable); the public testnet's open validator set uses `validator_set.unbonding_blocks` = 7,200 (~4 h).
 
-During unbonding, stake cannot be used for voting. On the current testnet unbonding entries in the staking precompile are not slashed; equivocation slashing acts on the validator's consensus stake.
+During unbonding, stake cannot be used for voting. Downtime is never slashed (it leads to benching and jailing); penalties for double-signing are planned before mainnet.
 
 ### 4.8 Block Rewards
 
@@ -608,7 +602,7 @@ Where:
 - $R_0$ = initial reward per block ($2^{61} - 1$ wei ≈ 2.3 MRSN)
 - $H$ = halving interval (33,550,336 blocks, the 5th perfect number $2^{12}(2^{13}-1)$; ~2.1 years at the public testnet's 2s block cadence, ~1.06 years at the code-default 1s)
 
-Reward is capped by remaining supply:
+In the reward rule, the reward is limited by the supply left under the cap (the design limit):
 $$R_{effective}(h) = \min(R(h), S_{max} - S_{minted}(h))$$
 
 #### 4.8.2 Reward Distribution
@@ -621,13 +615,13 @@ If $S_{\mathrm{total}} = 0$, rewards are burned.
 
 #### 4.8.3 Supply Cap
 
-Total supply is capped at $S_{max} = 2^{89} - 1$ wei ≈ 618.97M MRSN, a Mersenne prime and a hard protocol ceiling, not the target circulating supply. Block-reward emission follows the halving schedule and converges to ≈ 154.72M MRSN, well below the cap. The remaining MRSN in circulation comes from genesis allocations (Ecosystem & Grants, Foundation Reserve, Team, and Sales), whose absolute amounts are finalized at genesis.
+The supply cap is $S_{max} = 2^{89} - 1$ wei ≈ 618.97M MRSN, a Mersenne prime and the design limit of the supply, not the target circulating supply. Block-reward emission follows the halving schedule and converges to ≈ 154.72M MRSN, well below the cap. Genesis amounts follow the token decision, published after review.
 
-Once $S_{minted} \geq S_{max}$, no further rewards are minted (a backstop that the converging emission schedule never reaches in practice).
+In the reward rule, once $S_{minted} \geq S_{max}$ no further rewards are minted; the converging emission schedule stays far below that point.
 
 ### 4.9 Validator Changes
 
-On the public testnet, validator-set changes go through the staking precompile at `0x…0400` (`registerValidator`, `addSelfStake`, `delegate`, `undelegate`, `unregisterValidator`; 1,000 MRSN minimum self-stake; the top 12 by self + delegated stake form the active set at each 1,800-block epoch). At the engine level, changes are queued and applied at block boundaries:
+On the public testnet, validator-set changes go through the staking precompile at `0x…0400` (`registerValidator`, `addSelfStake`, `delegate`, `undelegate`, `unregisterValidator`; 1,000 MRSN minimum self-stake; up to 50 validators by self + delegated stake form the active set at each 1,800-block epoch, 12 before block 2,127,600). At the engine level, changes are queued and applied at block boundaries:
 
 - **Stake**: Add stake to existing validator or create new validator
 - **Unbond**: Begin unbonding process for stake amount
@@ -637,7 +631,7 @@ Changes are applied in order: slashes → unbonds → stakes.
 
 ### 4.10 HotStuff-2 Protocol *(v6.0)*
 
-Mersennet implements HotStuff-2 [12] as a two-phase BFT consensus pipeline. **The live testnet currently finalizes blocks via the two-round BFT proof-of-stake path (prevote → precommit) with stake-weighted proposer election; HotStuff-2 is implemented in the node (`crates/core/src/hotstuff2.rs`) and exercised in benchmarks as the optimized two-phase upgrade path.** It reduces finality latency by ~33% versus a three-phase CometBFT-style mechanism while maintaining identical safety guarantees.
+Mersennet's codebase implements HotStuff-2 [12] as a two-phase BFT consensus pipeline. **The live testnet finalizes blocks with leader-gated BFT: a round-robin leader over the address-sorted active set (benched validators skipped) and one signed finality vote per validator, final at ⌊2S/3⌋ + 1 of active stake. HotStuff-2 is implemented in the codebase (`crates/core/src/hotstuff2.rs`) as a design option; it is not active on the testnet.** Its design needs two phases instead of three while keeping the same safety guarantees.
 
 #### 4.10.1 Protocol Overview
 
@@ -685,14 +679,14 @@ $$\text{commit}(B) \iff \exists\, QC_r(B) \land \exists\, QC_{r+1}(B') : B' \tex
 
 This is one fewer round than HotStuff's 3-chain rule (prepare → pre-commit → commit) and CometBFT's three-phase approach (prevote → precommit → commit).
 
-**Latency comparison:**
+**Phase comparison:**
 
-| Protocol | Phases | Rounds to Commit | Typical Finality |
-|----------|--------|------------------|------------------|
-| CometBFT/Tendermint | 3 (prevote, precommit, commit) | 3 | ~500ms |
-| HotStuff (original) | 3 (prepare, pre-commit, commit) | 3 | ~450ms |
-| **HotStuff-2** | **2 (prepare, commit)** | **2** | **~200ms** |
-| Jolteon/DiemBFT | 2 (+ quadratic view-change) | 2 | ~200-300ms |
+| Protocol | Phases | Rounds to Commit |
+|----------|--------|------------------|
+| CometBFT/Tendermint | 3 (prevote, precommit, commit) | 3 |
+| HotStuff (original) | 3 (prepare, pre-commit, commit) | 3 |
+| **HotStuff-2** | **2 (prepare, commit)** | **2** |
+| Jolteon/DiemBFT | 2 (+ quadratic view-change) | 2 |
 
 #### 4.10.5 Safety Rules
 
@@ -716,7 +710,7 @@ This ensures liveness: even if leaders fail, the protocol eventually progresses.
 
 #### 4.10.7 Leader Election
 
-Leaders are selected deterministically. The live network uses a stake-agnostic round-robin over the active set (`leader(height, round) = validators[(height + round) mod n]`, skipping benched validators), while the design target is a weighted round-robin based on stake:
+Leaders are selected deterministically. The live network uses a stake-agnostic round-robin over the active set (`leader(height, round) = validators[(height + round) mod n]`, skipping benched validators), while a weighted round-robin based on stake is a design option:
 
 $$leader(round) = validators[\text{weighted\_index}(round)]$$
 
@@ -724,13 +718,13 @@ Where $\text{weighted\_index}$ assigns rounds to validators proportionally to th
 
 #### 4.10.8 Integration with Consensus Engine
 
-The `ConsensusEngine` supports both legacy CometBFT and HotStuff-2:
+The engine exposes a HotStuff-2 entry point, used by tests and benchmarks, not by the live node:
 
 ```rust
 pub fn run_hotstuff2_round(&mut self, block_hash: B256, height: u64) -> HotStuff2Result
 ```
 
-On first invocation, the HotStuff-2 state machine is initialized from the current validator set. In production the pipeline is fully networked: one elected leader per height produces the block, every validator re-executes it and gossips a signed finality vote, and the height finalizes once votes covering ≥ 2/3 of total stake are observed. Leader election is deterministic round-robin over `(height + round)`, with timeout-based round rotation for failover.
+On first invocation, the HotStuff-2 state machine is initialized from the current validator set. In production the node runs the leader-gated protocol instead: one elected leader per height produces the block, every validator re-executes it and gossips a signed finality vote, and the height finalizes once votes covering more than 2/3 of active stake (⌊2S/3⌋ + 1) are observed. Leader election is deterministic round-robin over `(height + round)`, with timeout-based round rotation for failover.
 
 ---
 
@@ -740,10 +734,11 @@ On first invocation, the HotStuff-2 state machine is initialized from the curren
 
 Mersennet maintains full EVM compatibility using **revm** (Rust EVM):
 
-- **Spec ID**: Prague (`PRAGUE_EOF`)
+- **Spec ID**: Prague with EOF (`PRAGUE_EOF`, a pre-final Prague spec); type-4 (EIP-7702) transactions are refused
 - **Opcodes**: All standard EVM opcodes supported
-- **Precompiles**: Standard Ethereum precompiles (ecrecover, sha256, etc.)
+- **Precompiles**: Standard Ethereum precompiles 0x01-0x0a (ecrecover, sha256, etc.); the BLS12-381 precompiles are not available
 - **Gas Metering**: Accurate gas accounting per opcode
+- **Block values**: on this testnet `block.timestamp`, `blockhash`, `block.coinbase` and `block.prevrandao` do not yet return what Ethereum returns, so contracts that depend on them do not behave as on Ethereum yet; a coming release changes this
 
 ### 5.2 Transaction Model
 
@@ -761,8 +756,8 @@ Where:
 - **nonce**: Sender's transaction count; prevents replay and enforces ordering
 - **chainId**: Network identifier; prevents cross-chain replay when provided
 
-Transaction hash:
-$$H_{tx} = \text{Keccak256}(from || to? || value || gasPrice || gasLimit || nonce || data || chainId)$$
+Transaction hash: for standard Ethereum transactions (legacy, EIP-2930, EIP-1559) it is the Keccak-256 hash of the raw signed envelope, as on Ethereum:
+$$H_{tx} = \text{Keccak256}(rawSignedEnvelope)$$
 
 **Example**: A simple transfer of 1 ETH from Alice to Bob:
 - from = Alice's address
@@ -871,7 +866,7 @@ Block execution proceeds as:
 
 ### 5.8 Parallel EVM Execution *(v6.0)*
 
-Mersennet v6.0 introduces parallel transaction execution using optimistic concurrency control, inspired by Block-STM [10], Grevm [13], and Monad's [8] pipelining architecture. This enables multi-core utilization while preserving sequential execution semantics.
+Mersennet v6.0 adds parallel transaction execution using optimistic concurrency control, inspired by Block-STM [10], Grevm [13], and Monad's [8] pipelining architecture, designed for multi-core utilization while preserving sequential execution semantics. *Status: implemented in the codebase, not active on the testnet; blocks execute sequentially.*
 
 #### 5.8.1 Architecture
 
@@ -928,13 +923,7 @@ Since groups have disjoint write sets, the forked DB snapshots are merged direct
 
 $$balance_{coinbase} = balance_{coinbase}^{base} + \sum_{g \in Groups} \Delta_{coinbase}^g$$
 
-#### 5.8.2 Performance Characteristics
-
-| Scenario | Sequential | Parallel (8 cores) | Speedup |
-|----------|-----------|-------------------|---------|
-| Independent transfers | Baseline | ~6-7x | Near-linear |
-| DeFi mix (some conflicts) | Baseline | ~3-4x | Sub-linear |
-| All same sender | Baseline | 1x (fallback) | No benefit |
+#### 5.8.2 Fallback
 
 The parallel executor automatically falls back to sequential execution when:
 - Transaction count < 8 (overhead exceeds benefit)
@@ -959,10 +948,10 @@ The CLOB Precompile is Mersennet's defining innovation: a custom EVM precompile 
 
 #### 5.9.1 Motivation
 
-On every other blockchain, smart contract interaction with order books requires one of:
+Without a native order book precompile, smart contract interaction with order books requires one of:
 1. **Separate transactions**: Submit order in tx1, observe fill in tx2 (non-atomic, MEV-vulnerable)
 2. **Bridge messages**: Send message to order book chain, wait for response (latency, complexity)
-3. **Contract-based CLOB**: Implement matching in Solidity (gas-intensive: ~500K gas per match vs. ~50K for precompile)
+3. **Contract-based CLOB**: Implement matching in Solidity (gas-intensive; a precompile `placeOrder` call costs 50,000 gas, and a whole order transaction about 70,000 gas)
 
 The CLOB Precompile eliminates these limitations. A single Solidity call can atomically:
 1. Place an order on MersennetOrders
@@ -971,6 +960,8 @@ The CLOB Precompile eliminates these limitations. A single Solidity call can ato
 4. All within one EVM transaction, one block, one state
 
 #### 5.9.2 Interface (Solidity)
+
+A subset of the precompile ABI; the [order book page](/architecture/order-book/) documents every function.
 
 ```solidity
 interface IMersennetOrders {
@@ -1006,7 +997,7 @@ interface IMersennetOrders {
 | `isLiquidatable` | 10,000 | Multi-position scan |
 | `getBestBidAsk` | 5,000 | Read-only |
 
-For comparison, a Uniswap V3 swap costs ~150,000-200,000 gas. The CLOB precompile's `placeOrder` at 50,000 gas is **3-4x cheaper** while providing deterministic price-time priority matching.
+An order transaction (a signed call to `placeOrder`) uses about 70,000 gas in total, with deterministic price-time priority matching.
 
 #### 5.9.4 Implementation Architecture
 
@@ -1051,7 +1042,7 @@ contract LiquidationBot {
             // Liquidate target's position
             // Simultaneously hedge by placing opposite order
             (int128 size, ) = orders.getPosition(market);
-            orders.placeOrder(market, size > 0, 0, uint256(size > 0 ? size : -size), 2); // IOC
+            orders.placeOrder(market, size > 0, 0, uint256(size > 0 ? size : -size), 1); // IOC
         }
     }
 }
@@ -1074,7 +1065,7 @@ contract MersennetMM {
 
 ### 6.1 Overview
 
-MersennetOrders is a deterministic order matching engine designed for high-throughput trading with provable correctness. It supports limit orders, market orders, and various time-in-force (TIF) options.
+MersennetOrders is a deterministic order matching engine designed for high-throughput trading with provable correctness. It supports limit orders with the time-in-force (TIF) options GTC, IOC and FOK. There is no separate market order type: a marketable IOC limit order plays that role.
 
 ### 6.2 Market Model
 
@@ -1084,8 +1075,8 @@ $$Market = (id, symbol, tickSize, lotSize, lastPrice)$$
 Where:
 - $id \in \mathbb{N}$: Unique market identifier
 - $symbol \in \Sigma^*$: Market symbol (e.g., "BTC-PERP")
-- $tickSize \in \mathbb{U}_{256}$: Minimum price increment
-- $lotSize \in \mathbb{U}_{256}$: Minimum order size
+- $tickSize \in \mathbb{U}_{256}$: The market's published price step
+- $lotSize \in \mathbb{U}_{256}$: The market's published order size
 - $lastPrice \in \mathbb{U}_{256}$: Last traded price
 
 ### 6.3 Order Types
@@ -1155,9 +1146,9 @@ For a taker order $O_t = (side_t, price_t, size_t)$:
    - $size_m = size_m - fill$
 
 4. **Position Updates**:
-   After each fill, update positions:
-   - Buyer position: $size_{buyer} = size_{buyer} + fill$, $entryPrice = price$
-   - Seller position: $size_{seller} = size_{seller} - fill$, $entryPrice = price$
+   After each fill, update positions (the fill prints at the maker's resting price):
+   - Buyer position: $size_{buyer} = size_{buyer} + fill$, entry price per the weighted average of §6.8.1
+   - Seller position: $size_{seller} = size_{seller} - fill$, entry price per the weighted average of §6.8.1
 
 5. **Order Removal**:
    - Remove maker order if $size_m = 0$
@@ -1181,35 +1172,35 @@ Matching is fully deterministic:
 
 #### 6.5.4 Worked Example: Price-Time Priority Matching
 
-Consider market "MERSENNET-PERP" with tick size 1 and lot size 1. Order book state:
+Consider market "MERSENNET-PERP" with tick size 1 and lot size 1. Orders are written as price × size. Order book state:
 
-**Bids**: 100@5 (Alice), 100@5 (Bob), 99@3 (Carol)  
-**Asks**: 101@2 (Dave), 100@4 (Eve)
+**Bids**: 100 × 5 (Alice), 100 × 5 (Bob), 99 × 3 (Carol)  
+**Asks**: 101 × 2 (Dave), 102 × 4 (Eve)
 
-Alice's bid at 100 for 5 units is first (time priority); Bob's bid at 100 for 5 units is second. Dave's ask at 101 for 2 units is first among asks.
+At 100, Alice's bid came first (time priority) and Bob's second. Dave's ask at 101 is the best ask.
 
-**Taker order**: Frank submits Buy 100@6 size 8, GTC.
-
-Matching proceeds:
-1. Best ask: Dave 101@2. 101 ≤ 100? No. Stop (no matching asks).
-2. Frank's order rests in book. New bids: 100@8 (Frank, appended to 100 level), 100@5 (Alice), 100@5 (Bob), 99@3 (Carol).
-
-**Taker order**: Grace submits Sell 99@4 size 4, IOC.
+**Taker order**: Frank submits Buy 100 × 8, GTC.
 
 Matching proceeds:
-1. Best bid: Frank 100@8. 99 ≥ 99? Yes. Fill min(4, 8) = 4. Frank: 4 units filled, 4 remaining. Grace: 4 filled.
-2. Frank's order: 100@4 remains. Grace's IOC: remainder (0) discarded.
-3. Trade: (taker=Grace, maker=Frank, market=MERSENNET-PERP, side=Sell, price=99, size=4).
+1. Best ask: Dave at 101. 101 ≤ 100? No. No matching asks.
+2. Frank's order rests behind the earlier bids at 100. New bids: 100 × 5 (Alice), 100 × 5 (Bob), 100 × 8 (Frank), 99 × 3 (Carol).
 
-**Taker order**: Henry submits Buy 100@5 size 3, FOK.
+**Taker order**: Grace submits Sell 99 × 7, IOC.
 
-Available liquidity at ≤100: Frank 100@4 (4 units). Need 3. Available 4 ≥ 3. FOK fillable.
-1. Fill min(3, 4) = 3. Frank: 3 filled, 1 remaining. Henry: 3 filled.
-2. Trade: (taker=Henry, maker=Frank, side=Buy, price=100, size=3).
+Matching proceeds:
+1. Best bid level: 100. 100 ≥ 99? Yes. Alice is first in the queue: fill min(7, 5) = 5 at 100, Alice's resting price. Alice is filled; Grace has 2 left.
+2. Next in the queue: Bob. Fill min(2, 5) = 2 at 100. Bob has 3 left; Grace is filled, so nothing is left for her IOC to discard.
+3. Trades: (taker=Grace, maker=Alice, market=MERSENNET-PERP, side=Sell, price=100, size=5) and (taker=Grace, maker=Bob, side=Sell, price=100, size=2).
 
-Final book: Bids: 100@1 (Frank), 100@5 (Alice), 100@5 (Bob), 99@3 (Carol). Asks unchanged.
+**Taker order**: Henry submits Sell 100 × 6, FOK.
 
-This example illustrates price-time priority (Frank before Alice/Bob at 100), TIF semantics (IOC partial fill, FOK all-or-nothing), and deterministic outcome.
+Available liquidity at ≥ 100: Bob 3 + Frank 8 = 11. Need 6. Available 11 ≥ 6, so the FOK order can fill completely.
+1. Bob first: fill 3 at 100. Then Frank: fill 3 at 100. Frank has 5 left.
+2. Trades: (taker=Henry, maker=Bob, side=Sell, price=100, size=3) and (taker=Henry, maker=Frank, side=Sell, price=100, size=3).
+
+Final book: Bids: 100 × 5 (Frank), 99 × 3 (Carol). Asks unchanged: 101 × 2 (Dave), 102 × 4 (Eve).
+
+This example illustrates price-time priority (Frank, added last at 100, fills after Alice and Bob), fills at the maker's resting price (Grace's limit was 99, she sold at 100), TIF semantics (IOC fills what it can at once, FOK all-or-nothing), and a deterministic outcome.
 
 ### 6.6 Risk Management
 
@@ -1228,7 +1219,9 @@ Default values:
 - Initial margin: 0 bps (disabled by default, configurable)
 - Maintenance margin: 0 bps (disabled by default, configurable)
 
-**Collateral backing.** Collateral is backed 1:1 by escrowed native MRSN. `depositCollateral` transfers the requested amount of native MRSN from the caller into the precompile's own address (`0x0100`) before crediting the account's collateral; the native debit happens first, so a deposit the caller cannot cover reverts and no collateral is created. `withdrawCollateral` validates the margin requirement, decrements collateral, and pays the native MRSN back out of the escrow. Because deposits and withdrawals only relocate native MRSN between the caller and the escrow, total supply is conserved. (The unsigned `mersennet_orders_depositCollateral` JSON-RPC helper used for testnet seeding is gated by `allow_unsigned_orders_rpc` and is the only path that credits collateral without native backing.)
+The testnet uses 10% initial and 5% maintenance margin since block 1,605,600.
+
+**Collateral backing.** Collateral is designed to stay 1:1 with escrowed native MRSN, and it is monitored. `depositCollateral` transfers the requested amount of native MRSN from the caller into the precompile's own address (`0x0100`) before crediting the account's collateral; the native debit happens first, so a deposit the caller cannot cover reverts and no collateral is created. `withdrawCollateral` validates the margin requirement, decrements collateral, and pays the native MRSN back out of the escrow. Because deposits and withdrawals only relocate native MRSN between the caller and the escrow, total supply is conserved. (The unsigned `mersennet_orders_depositCollateral` JSON-RPC helper is refused on public nodes; on devnets with `allow_unsigned_orders_rpc` it submits the same precompile call.)
 
 #### 6.6.2 Account Equity
 
@@ -1239,7 +1232,7 @@ $$\text{Equity} = \text{Collateral} + \sum_{p \in P} \text{UnrealizedPnL}(p)$$
 where $P$ is the set of positions for the account. Unrealized PnL for a position $p$:
 $$\text{UnrealizedPnL}(p) = \text{size}(p) \cdot (\text{markPrice} - \text{entryPrice}(p))$$
 
-Mark price uses last traded price, falling back to entry price if unavailable.
+Since block 3,102,100 positions are marked at a **bounded mark price**: once per block it moves at most 2% toward the median of the market's last trade and its best bid and ask, and a breaker halts a market whose mark reaches 3x or one third of its mark at the start of the epoch. (Before that block the mark was the last traded price, falling back to the entry price.)
 
 #### 6.6.3 Liquidation
 
@@ -1248,8 +1241,8 @@ $$\text{Equity} < \text{MaintenanceMargin}$$
 
 Liquidation process:
 1. Cancel all open orders
-2. Close all positions (realized PnL applied)
-3. Collateral remains (may be negative if losses exceed collateral)
+2. Close the positions at the book (realized PnL applied); since block 3,102,100 the closing sweep fills only within 5% of the bounded mark price, and what is left stays open for the next call
+3. Collateral cannot go below zero: a shortfall is covered by the insurance fund, and what remains is recorded as bad debt
 
 ### 6.7 Order Lifecycle
 
@@ -1290,7 +1283,7 @@ Position updates on fills:
 
 ### 6.9 Frequent Batch Auctions *(v6.0)*
 
-Mersennet v6.0 introduces Frequent Batch Auctions (FBA) as an alternative matching mode for MersennetOrders markets. FBA eliminates front-running and MEV extraction by executing all orders within a batch window at a single uniform clearing price.
+Mersennet v6.0 adds Frequent Batch Auctions (FBA) as an alternative matching mode for MersennetOrders markets. FBA is designed to remove front-running and MEV extraction by executing all orders within a batch window at a single uniform clearing price. *Status: implemented in the codebase, not active on the testnet; markets match continuously.*
 
 #### 6.9.1 Motivation
 
@@ -1376,15 +1369,15 @@ This means **every participant in the batch gets the same price**, eliminating i
 | Execution latency | Immediate | Batch interval (~100ms) |
 | Best for | Low-latency trading | Fairness-critical markets |
 
-The FBA engine runs alongside the continuous CLOB. Markets can be configured for either mode, or both (continuous with periodic batch settlement).
+The FBA engine is implemented in the codebase, not active on the testnet. In the design it runs alongside the continuous CLOB, and a market can use either mode, or both (continuous with periodic batch settlement).
 
 ### 6.10 Insurance Fund and Auto-Deleveraging *(v6.0)*
 
 #### 6.10.1 Insurance Fund
 
-A protocol-level insurance fund collects a configurable fraction of trading fees:
+A protocol-level insurance fund backs liquidations. This testnet charges no trading fee; the fund grows from market listing fees (100 MRSN per `createMarket`), half of each liquidation fee (all of it when the caller is the liquidated account) and MRSN anyone adds with `contributeInsurance` (since block 3,102,100):
 
-$$insuranceFund += tradeFee \cdot \frac{contributionRateBps}{10{,}000}$$
+$$insuranceFund \mathrel{+}= listingFees + \tfrac{1}{2} \cdot liquidationFees + contributions$$
 
 The fund covers liquidation deficits, namely when a liquidated account's losses exceed its collateral:
 
@@ -1393,15 +1386,19 @@ $$deficit = |losses| - collateral$$
 If $deficit > 0$ and $insuranceFund \geq deficit$:
 $$insuranceFund -= deficit$$
 
+Otherwise the fund pays what it holds and the rest is recorded as bad debt.
+
 #### 6.10.2 Auto-Deleveraging (ADL)
 
-When the insurance fund is insufficient to cover a liquidation deficit, the protocol triggers Auto-Deleveraging (ADL). This closes the most profitable opposing positions to absorb the deficit:
+*Status: implemented in the codebase, not active on the testnet. On the testnet an uncovered loss is covered by the insurance fund, and what remains is recorded as bad debt.*
+
+In the design, when the insurance fund is insufficient to cover a liquidation deficit, the protocol triggers Auto-Deleveraging (ADL). This closes the most profitable opposing positions to absorb the deficit:
 
 1. Rank opposing positions by unrealized PnL (most profitable first)
 2. Close positions until deficit is covered
 3. Each deleveraged trader's position is reduced pro-rata
 
-ADL is a last-resort mechanism, similar to BitMEX/dYdX's ADL systems. It ensures the protocol never becomes insolvent.
+ADL is a last-resort mechanism, similar to BitMEX/dYdX's ADL systems.
 
 ### 6.11 Match-Time Margin Validation *(v6.0)*
 
@@ -1409,7 +1406,7 @@ Orders are validated for margin sufficiency at **match time**, not just submissi
 
 $$\text{submit\_order}(order) \rightarrow \text{match}(order) \rightarrow \text{check}: equity \geq IM(fill)$$
 
-If the account fails the margin check at match time, the fill is rejected and the order is cancelled.
+If the taker can no longer meet margin at match time, matching stops and a GTC remainder rests on the book. A resting maker that can no longer meet margin for its fill is dropped from the book, and matching continues with the next order.
 
 ---
 
@@ -1495,19 +1492,18 @@ Common bridge use cases:
 
 ### 7.7 Worked Example: EVM-Triggered Collateral Deposit
 
-A DeFi vault contract holds user funds. Users can allocate vault shares to MersennetOrders collateral. Flow:
+A DeFi vault contract holds user funds and allocates part of them to MersennetOrders collateral. Flow:
 
 1. **EVM**: User calls `Vault.allocateToOrders(amount)`. Contract validates balance, updates internal accounting.
-2. **EVM**: Contract calls bridge `mersennet_bridge_enqueueEvmToOrders` with payload `[action=deposit, user=0x..., amount=...]`.
-3. **Next block**: Bridge message is dequeued. Engine invokes `mersennet_orders_deposit_collateral(user, amount)`.
-4. **MersennetOrders**: User's collateral increases. User can now open leveraged positions.
-5. **EVM**: Contract emits event `CollateralAllocated(user, amount)` for indexers.
+2. **EVM**: In the same call, the contract calls `depositCollateral(amount)` on the precompile at `0x…0100`, which moves native MRSN from the contract into the escrow.
+3. **MersennetOrders**: The contract's order-book account is credited in the same transaction (since block 1,605,600 the calling contract holds its own order-book account). It can now open positions.
+4. **EVM**: Contract emits event `CollateralAllocated(user, amount)` for indexers.
 
-The bridge ensures atomicity: if the block is reverted, neither the vault deduction nor the collateral credit is applied. The payload format is application-defined; the bridge only guarantees ordered, nonce-sequenced delivery.
+Atomicity comes from the single transaction: if it reverts, neither the vault deduction nor the collateral credit is applied. The bridge queue RPC methods (`mersennet_bridge_*`) are disabled on public nodes; collateral moves through the precompile.
 
 ### 7.8 Commit-Reveal MEV Protection *(v6.0)*
 
-The Commit-Reveal Pool provides MEV protection for EVM transactions through a two-phase submission scheme.
+The Commit-Reveal Pool is designed to protect EVM transactions from MEV through a two-phase submission scheme. *Status: implemented in the codebase, not active on the testnet.*
 
 #### 7.8.1 Problem: MEV in EVM Transactions
 
@@ -1552,7 +1548,7 @@ $$validUntil = commitBlock + commitWindow$$
 
 #### 7.8.5 Combined MEV Protection
 
-Mersennet's MEV protection is comprehensive:
+The MEV protection design combines two mechanisms, both implemented in the codebase and not active on the testnet:
 
 | Attack Vector | Protection Mechanism |
 |---------------|---------------------|
@@ -1560,7 +1556,7 @@ Mersennet's MEV protection is comprehensive:
 | Order book front-running | Frequent Batch Auctions |
 | Sandwich attacks | Commit-Reveal Pool |
 | Latency arbitrage | Frequent Batch Auctions |
-| Time-bandit attacks | BFT finality (no reorgs) |
+| Time-bandit attacks | BFT finality (finalized blocks never roll back) |
 
 ---
 
@@ -1599,33 +1595,33 @@ $$baseFee_{t+1} = 20 \cdot (1 + 0.0417) = 20.83 \text{ gwei}$$
 
 #### 8.1.2 Fee Bounds
 
-Base fee is bounded:
-$$baseFee_{t+1} \geq 1$$
+Base fee is bounded below by a floor:
+$$baseFee_{t+1} \geq baseFee_{min}$$
 
-Minimum base fee prevents zero-fee transactions.
+On the testnet $baseFee_{min}$ is 1 gwei (10⁹ wei) since block 1,969,200 (1 wei before). A transaction priced under the floor is refused at the mempool.
 
 #### 8.1.3 Transaction Fees
 
 Total fee paid by transaction:
 $$fee = gasUsed \cdot gasPrice$$
 
-Where $gasPrice \geq baseFee$ (transactions below base fee are rejected).
+Where $gasPrice \geq baseFee$ (transactions below base fee are rejected). For a type-2 (EIP-1559) transaction, $gasPrice$ is its `maxFeePerGas`; the part above the base fee is not paid to the proposer, so wallets should send no tip (`eth_maxPriorityFeePerGas` returns 0).
 
-#### 8.1.4 Fee Burning
+#### 8.1.4 Base Fee Split and Burning
 
-Base fees are burned (destroyed), reducing total supply:
-$$burned_{block} = baseFee \cdot G_{used}$$
+Since block 1,969,200 the base fee a block collects ($baseFee \cdot G_{used}$) is split: 25% is burned, 50% goes to the protocol treasury and 25% to the block proposer (its operator wallet). Before that block it was burned in full.
+$$burned_{block} = 0.25 \cdot baseFee \cdot G_{used}$$
 
-This creates deflationary pressure when network usage is high.
+The burned part reduces total supply and creates deflationary pressure when network usage is high.
 
 ### 8.2 Token Economics
 
 #### 8.2.1 Supply Schedule
 
-Total supply is capped at:
+The supply cap is:
 $$S_{max} = 2^{89} - 1 \text{ wei} = 618{,}970{,}019{,}642{,}690{,}137{,}449{,}562{,}111 \text{ wei} \approx 618.97\text{M MRSN}$$
 
-The cap is a Mersenne prime and a **hard protocol ceiling**, not the target circulating supply. Block-reward emission converges to ≈ 154.72M MRSN (see below), well under the cap; the remaining MRSN in circulation comes from genesis allocations (Ecosystem & Grants, Foundation Reserve, Team & Core Contributors, and Sales) whose absolute amounts are finalized at genesis. ~99% of block rewards are emitted by ~year 15 at the public testnet's 2s block cadence (~year 7-8 at the code-default 1s block time).
+The cap is a Mersenne prime and the **design limit** of the supply, not the target circulating supply. Block-reward emission converges to ≈ 154.72M MRSN (see below), well under the cap. Genesis amounts follow the token decision, published after review. ~99% of block rewards are emitted by ~year 15 at the public testnet's 2s block cadence (~year 7-8 at the code-default 1s block time).
 
 #### 8.2.2 Block Rewards
 
@@ -1637,7 +1633,7 @@ $$R(h) = R_0 \cdot 2^{-\lfloor h / H \rfloor}$$
 
 Where $H = 33{,}550{,}336$ blocks, the 5th perfect number $2^{12}(2^{13}-1)$, whose Mersenne factor $2^{13}-1 = 8191$ is the mainnet chain ID (~2.1 years per halving at the public testnet's 2s cadence; ~1.06 years at the code-default 1s). The geometric series converges to a total emission of $R_0 \times H \times 2 \approx 154.72\text{M MRSN}$.
 
-Reward is capped by remaining supply:
+In the reward rule, the reward is limited by the supply left under the cap (the design limit):
 $$R_{effective}(h) = \min(R(h), S_{max} - S_{minted}(h))$$
 
 #### 8.2.3 Supply Dynamics
@@ -1645,8 +1641,8 @@ $$R_{effective}(h) = \min(R(h), S_{max} - S_{minted}(h))$$
 Minted supply at height $h$:
 $$S_{minted}(h) = \sum_{i=0}^{h} R_{effective}(i)$$
 
-Burned supply at height $h$:
-$$S_{burned}(h) = \sum_{i=0}^{h} baseFee_i \cdot G_{used,i}$$
+Burned supply at height $h$ (the burned share $\beta_i$ of each block's base fee: 25% since block 1,969,200, all of it before):
+$$S_{burned}(h) = \sum_{i=0}^{h} \beta_i \cdot baseFee_i \cdot G_{used,i}$$
 
 Net supply:
 $$S_{net}(h) = S_{minted}(h) - S_{burned}(h)$$
@@ -1665,7 +1661,7 @@ This occurs when:
 
 Validator security is maintained through:
 - **Staking Rewards**: Incentivize honest validation
-- **Slashing**: Penalize malicious behavior
+- **Penalties**: benching and jailing for downtime (never slashed); penalties for double-signing planned before mainnet
 - **Unbonding Period**: Prevent stake withdrawal attacks
 - **Supply Cap**: Prevent infinite inflation
 
@@ -1675,7 +1671,7 @@ Validator security is maintained through:
 
 ### 9.1 Overview
 
-Mersennet includes an on-chain governance system for parameter updates without hard forks.
+The codebase includes an on-chain governance module for parameter updates without hard forks. *Status: not active on the testnet; staking and fee parameters are set in the node configuration and change at switch heights.*
 
 ### 9.2 Proposal Types
 
@@ -2022,22 +2018,19 @@ Mersennet's consensus provides BFT guarantees:
 
 These properties hold under the assumption that less than 1/3 of total stake is controlled by Byzantine validators.
 
-#### 13.1.2 Slashing Security
+#### 13.1.2 Penalties
 
-Slashing provides economic security:
+- **Downtime**: never slashed; missed slots lead to benching and escalating jails (1, 2, 4, 8, 16, then 24 epochs)
+- **Double-signing**: penalties are planned before mainnet
 
-- **Double-Sign Detection**: Validators signing conflicting blocks are slashed
-- **Timeout Penalties**: Validators missing precommits are penalized
-- **Escalation**: Repeat offenders face increasing penalties
-
-Slashing ensures that the cost of attacking exceeds potential rewards.
+Penalties are meant to make an attack cost more than it can earn.
 
 #### 13.1.3 Unbonding Security
 
 Unbonding periods prevent short-range attacks:
 
 - Validators cannot immediately withdraw stake
-- Stake remains slashable during unbonding
+- Unbonding stake cannot vote and stays locked for the unbonding period (7,200 blocks on the testnet)
 - Attackers cannot quickly exit after misbehavior
 
 ### 13.2 Execution Security
@@ -2067,14 +2060,14 @@ State transitions are atomic:
 #### 13.3.1 Staking Requirements
 
 Validators must stake to participate:
-- Minimum stake (if enforced) prevents Sybil attacks
+- Minimum self-stake (1,000 MRSN on the testnet) raises the cost of Sybil attacks
 - Large stake requirement increases attack cost
 
 #### 13.3.2 Reward Distribution
 
 Rewards incentivize honest behavior:
 - Proportional distribution encourages participation
-- Slashing reduces rewards for misbehavior
+- Jailing takes absent validators out of the active set and its rewards
 
 #### 13.3.3 Fee Market Security
 
@@ -2112,10 +2105,10 @@ Following the Bitcoin whitepaper's treatment of attacker success probability [1]
 
 **Scenario**: Attacker controls stake fraction $q < 1/3$. They wish to revert a finalized block (e.g., to double-spend).
 
-**Analysis**: Under BFT finality, a block is finalized only when 2/3 of stake has precommitted. Let $p = 1 - q$ be the honest stake fraction. The finality threshold is $T = \lfloor 2S_{total}/3 \rfloor + 1$. For a conflicting block to be finalized, the attacker would need $T$ stake to precommit. But the attacker controls only $q \cdot S_{total} < S_{total}/3 < T$. Thus:
+**Analysis**: Under BFT finality, a block is finalized only when more than 2/3 of the active stake has signed finality votes for it. Let $p = 1 - q$ be the honest stake fraction. The finality threshold is $T = \lfloor 2S_{total}/3 \rfloor + 1$. For a conflicting block to be finalized, the attacker would need $T$ stake to vote for it. But the attacker controls only $q \cdot S_{total} < S_{total}/3 < T$. Thus:
 $$P(\text{revert} \mid q < 1/3) = 0$$
 
-Finality is *irreversible* under honest majority. No conflicting block can gain 2/3 support without at least 1/3 of stake double-signing, which is slashed.
+Finality is *irreversible* under honest majority. No conflicting block can gain the threshold without at least 1/3 of stake signing two conflicting blocks; penalties for double-signing are planned before mainnet.
 
 **Bitcoin comparison** [1]: In Nakamoto consensus, attacker success probability follows a Gambler's Ruin. For $q < 0.5$ and $z$ confirmations:
 $$P_{\text{catch-up}} \approx \left(\frac{q}{p}\right)^z$$
@@ -2125,7 +2118,7 @@ e.g., $q=0.3$, $z=6$ → $P \approx 0.0012$. Mersennet's BFT yields $P=0$ after 
 
 **Scenario**: Validators vote on multiple forks to maximize rewards (no cost to voting on both).
 
-**Mitigation**: **Slashing**. A validator who signs conflicting blocks at the same height/round is slashed (e.g., 5% of stake). Economic disincentive makes voting on multiple forks unprofitable. This follows the Slasher/Casper approach [7].
+**Mitigation**: Penalties for double-signing (signing conflicting blocks at the same height) are planned before mainnet, following the Slasher/Casper approach [7]. Until then, BFT finality means a conflicting block still needs votes from more than 2/3 of the active stake to finalize.
 
 #### 13.5.3 Long-Range Attack
 
@@ -2147,7 +2140,7 @@ e.g., $q=0.3$, $z=6$ → $P \approx 0.0012$. Mersennet's BFT yields $P=0$ after 
 
 ### 13.6 MEV Attack Surface Analysis *(v6.0)*
 
-v6.0 introduces layered MEV protection. We analyze residual attack surfaces:
+The v6.0 design adds layered MEV protection (implemented in the codebase, not active on the testnet). We analyze residual attack surfaces of that design:
 
 #### 13.6.1 FBA Batch Boundary Attacks
 
@@ -2155,13 +2148,13 @@ v6.0 introduces layered MEV protection. We analyze residual attack surfaces:
 
 **Mitigation**: Batch boundaries are determined by block proposers, not individual submitters. Validators use network timestamp consensus for batch assignment. Manipulating batch assignment requires controlling the block proposer.
 
-**Residual risk**: Block proposers can influence batch boundaries. Mitigated by leader rotation and slashing.
+**Residual risk**: Block proposers can influence batch boundaries. Mitigated by leader rotation.
 
 #### 13.6.2 Commit-Reveal Timing Attacks
 
 **Scenario**: Attacker observes a commitment and submits their own non-committed transaction to front-run the reveal.
 
-**Mitigation**: Committed transactions are prioritized during block execution. Non-committed transactions execute after committed ones within the same block.
+**Mitigation**: In the design, committed transactions are prioritized during block execution, and non-committed transactions execute after committed ones within the same block.
 
 **Residual risk**: If an attacker can guess transaction content from commitment context (e.g., known address interacting with specific contract), they can front-run without seeing the tx content. Full mitigation requires encrypted mempools (future).
 
@@ -2172,7 +2165,7 @@ v6.0 introduces layered MEV protection. We analyze residual attack surfaces:
 3. ~~**Limited P2P**~~: ✅ **Resolved in v5.x**: UDP gossip, TCP sync, peer discovery implemented
 4. **No Encryption**: P2P messages are signed but not encrypted; a Noise (`Noise_XX_25519_ChaChaPoly_BLAKE2s`) transport exists as a module but is not wired into UDP gossip yet (`p2p.noise_enabled` is reserved)
 5. ~~**Storage Engine**~~: ✅ **Resolved in v7.0**: redb (ACID/MVCC) is available via the pluggable `StateBackend` trait alongside sled; the public testnet runs sled
-6. **Parallel Execution Heuristic**: Static dependency analysis may over-serialize transactions when addresses are not known upfront (e.g., delegate calls). Runtime MVCC validation catches this but triggers sequential fallback.
+6. **Parallel Execution Heuristic** (parallel execution is not active on the testnet): Static dependency analysis may over-serialize transactions when addresses are not known upfront (e.g., delegate calls). Runtime MVCC validation catches this but triggers sequential fallback.
 
 ---
 
@@ -2184,50 +2177,35 @@ Following the analytical approach of the Solana whitepaper [3], we bound through
 
 #### 14.1.1 Block Gas Limit
 
-Default block gas limit: **30,000,000 gas**
+Default block gas limit: **30,000,000 gas**, one block every ~2 seconds on the testnet.
 
 Assuming average transaction:
 - Simple transfer: 21,000 gas
-- Contract call: ~50,000 gas
-- Contract deployment: ~100,000 gas
+- Order transaction (a signed `placeOrder` call): ~70,000 gas
 
-**Theoretical EVM throughput (sequential):**
-- Transfers: ~1,400 per block
-- Contract calls: ~600 per block
-- Mixed workload: Variable
+**Network capacity today:** at most a 30,000,000-gas block every 2 seconds, about 700 transfers or 200 orders a second (about 1,400 transfers or 400 orders per block).
 
-**Parallel EVM throughput (v6.0):**
+**Engine execution speed (measured):** the node's own benchmark (`cargo run --release -p mersennet --bin tps-bench`, source `crates/core/benches/tps_bench.rs`), run on 27 Dec 2026 on one Intel i9-13900K, measures how fast the engine executes transactions, not network throughput:
 
-With parallel execution enabled, throughput scales with core count for independent transactions:
+| Workload | Engine execution speed |
+|----------|------------------------|
+| Simple transfers | about 70,000 a second |
+| Contract deployments | about 39,000 a second |
+| Order-matching operations | about 2.5 million a second |
 
-| Cores | Transfer TPS | Mixed DeFi TPS | Speedup |
-|-------|-------------|----------------|---------|
-| 1 (sequential) | ~1,400 | ~600 | Baseline |
-| 4 | ~5,000 | ~2,000 | ~3.5x |
-| 8 | ~9,000 | ~3,500 | ~6x |
-| 16 | ~15,000 | ~5,500 | ~9x |
-
-*Measured on a single-node testnet running the full pipeline (consensus + execution + persistence) with the Block-STM parallel executor. Actual throughput depends on transaction conflict rate. The higher ~60K TPS figure quoted in §14.6 is an execution-only microbenchmark of the parallel executor; this table is the end-to-end number.*
-
-For workloads with high conflict rates (e.g., all transactions touching the same contract), the parallel executor detects the conflict and falls back to sequential execution with minimal overhead (~2% for conflict detection).
+The network is bounded by the block gas limit and the block time above, far below what the engine can execute.
 
 #### 14.1.2 Block Time and Finality
 
-**Live public testnet (two-round prevote/precommit BFT, the consensus the network runs today):**
+**Live public testnet (leader-gated BFT with one finality vote per validator, the consensus the network runs today):**
 - **Block time**: 2 seconds (`block_time_ms = 2000` in the network configuration)
 - **Finality**: single-block; a block is final once signed finality votes from validators holding >2/3 of the stake are seen, so end-to-end finality is **~2 seconds**, set by the block interval rather than by vote latency
 
-**HotStuff-2 pipeline (implemented in the node; benchmarked as the upgrade path, not yet live):**
-- **Block proposal**: ~50-100 ms
-- **Phase 1 (Prepare + Vote)**: ~50-100 ms
-- **Phase 2 (QC Formation)**: ~50-100 ms
-- **2-Chain Commit**: Upon receiving next round's QC
-- **Benchmarked finality**: **~200ms** (2 rounds, single-node/LAN benchmark)
+**HotStuff-2 pipeline** (implemented in the codebase, not active on the testnet): two phases (prepare, commit) with a 2-chain commit rule.
 
 | Protocol | Finality | Notes |
 |----------|----------|-------|
 | **Mersennet testnet (live)** | **~2s** | Bounded by the 2s block interval |
-| Mersennet HotStuff-2 (benchmark) | ~200ms | Implemented upgrade path, not yet deployed |
 | CometBFT | ~500ms-1s | Reference |
 | Solana | ~400ms (slot) | Optimistic confirmation |
 | Avalanche | ~1.35s | |
@@ -2240,28 +2218,22 @@ MersennetOrders matching is highly efficient:
 - **Queue operations**: O(1) FIFO enqueue/dequeue
 - **Matching per order**: O(levels × orders_per_level) in worst case; typically O(1) to O(10) for liquid markets
 
-**Benchmarked order throughput (v6.0):**
-- **MersennetOrders continuous matching**: ~1,500,000 operations/second (single-threaded)
-- **FBA batch auctions**: ~500,000 orders/second per batch (batch execution + clearing price calculation)
-- **CLOB precompile calls**: ~50,000 gas per `placeOrder` (3-4x cheaper than Uniswap swap)
+**Measured engine speed:** the node's `tps-bench` (27 Dec 2026, one Intel i9-13900K) measures about 2.5 million order-matching operations a second in the engine. On the network an order transaction uses about 70,000 gas, so the testnet can carry about 200 orders a second today.
 
 #### 14.1.4 Network Limits
 
 On a 1 Gbps connection, block propagation is bounded by:
 - Block size: ~100-500 KB typical (transactions + events + bridge messages)
 - Propagation to ~8 peers: ~4 MB per block
-- At 1 block/second: **~4 MB/s** sustained, well within 1 Gbps
+- At one block every ~2 seconds: **~2 MB/s** sustained, well within 1 Gbps
 
 ### 14.2 Latency
 
 #### 14.2.1 Finality Latency
 
-Per-block consensus messaging on the live testnet:
-- Block proposal: ~100ms
-- Prevote phase: ~200ms
-- Precommit phase: ~200ms
+Per-block consensus messaging on the live testnet: the leader gossips the block, and every validator re-executes it and gossips one signed finality vote.
 
-The finality votes themselves arrive within a few hundred milliseconds; end-to-end finality is governed by the configured 2-second block interval, so a transaction is final **~2 seconds** after the block containing it is proposed.
+End-to-end finality is governed by the configured 2-second block interval, so a transaction is final **~2 seconds** after the block containing it is proposed.
 
 #### 14.2.2 Transaction Latency
 
@@ -2310,7 +2282,7 @@ Block size: ~100 KB
 Propagation: Gossip to ~8 peers
 Bandwidth: ~800 KB per block
 
-At 1 block/second: ~800 KB/s
+At one block every ~2 seconds: ~400 KB/s
 
 #### 14.4.2 State Sync
 
@@ -2340,34 +2312,17 @@ Bandwidth: Burst during sync
 
 ### 14.6 Benchmarks (Reference)
 
-The following benchmarks are from the Mersennet reference implementation (Rust, commodity hardware: 8-core CPU, 16 GB RAM, SSD). v6.0 benchmarks include parallel execution.
+The node ships its own benchmark: `cargo run --release -p mersennet --bin tps-bench` (source `crates/core/benches/tps_bench.rs`). It measures how fast the engine executes transactions on one machine, not network throughput. Run on 27 Dec 2026 on one Intel i9-13900K:
 
-| Benchmark | Configuration | v5.0 Result | v6.0 Result | Unit |
-|-----------|---------------|-------------|-------------|------|
-| **Block execution (EVM, sequential)** | 100 transfers, 21K gas each | ~1.2 s | ~1.2 s | per block |
-| **Block execution (EVM, parallel)** | 100 independent transfers | N/A | **~0.2 s** | per block |
-| **Block execution (mixed, parallel)** | 50 transfers + 20 calls | N/A | **~0.5 s** | per block |
-| **Order matching (single market)** | 1K orders, 10 price levels | ~8 ms | ~8 ms | per batch |
-| **Order matching (stress)** | 10K orders, 100 levels | ~120 ms | ~120 ms | per batch |
-| **FBA batch auction** | 1K orders, clearing price | N/A | **~5 ms** | per batch |
-| **CLOB precompile call** | placeOrder from Solidity | N/A | **~50K gas** | per call |
-| **Mempool insert** | 10K pending txs | ~15 ms | ~15 ms | total |
-| **State root (incremental)** | 100K accounts, 100 dirty | ~45 ms | **~2 ms** | per commit |
-| **Consensus (HotStuff-2)** | 2-chain commit, 10 validators | N/A | **~200 ms** | per round |
-| **Consensus (CometBFT)** | 3-phase, 10 validators | ~500 ms | ~500 ms | per round |
-| **Snapshot export** | 50K accounts | ~2.1 s | ~2.1 s | full export |
-| **RPC latency (getBalance)** | Cold cache | ~2 ms | ~2 ms | p95 |
-| **Commit-Reveal roundtrip** | commit + reveal + drain | N/A | **<1 ms** | per tx |
+| Benchmark | Result |
+|-----------|--------|
+| Simple transfers | about 70,000 a second |
+| Contract deployments | about 39,000 a second |
+| Order-matching operations | about 2.5 million a second |
 
-**Derived throughput (v6.0):**
-- EVM (parallel, 8 cores): **~60,000-65,000 TPS** for independent transfers
-- EVM (parallel, mixed DeFi): **~15,000-25,000 TPS** (typical conflict rate)
-- MersennetOrders: **~1,500,000 operations/second** (matching-bound)
-- FBA: **~200,000 orders/batch** at 100ms intervals → **~2M orders/second** throughput
-- CLOB precompile: **3-4x cheaper** than Uniswap V3 swaps
-- End-to-end block: **~200ms finality** in the HotStuff-2 benchmark; the live public testnet finalizes at its configured **~2s** block interval
+**Network capacity today:** at most a 30,000,000-gas block every 2 seconds, about 700 transfers or 200 orders a second (an order transaction is about 70,000 gas).
 
-**Gas cost reference** (EVM, Prague): Transfer = 21,000; SSTORE (cold) = 22,100; SLOAD = 2,100; CALL = 2,600 + 100/byte calldata; CREATE2 = 32,000; **CLOB placeOrder = 50,000** (precompile).
+**Gas cost reference** (EVM, Prague): Transfer = 21,000; SSTORE (cold) = 22,100; SLOAD = 2,100; CALL = 2,600 (cold address) or 100 (warm), calldata 16 gas per non-zero byte and 4 per zero byte; CREATE2 = 32,000; **CLOB placeOrder = 50,000** (precompile; about 70,000 gas for the whole order transaction).
 
 **Comprehensive competitive comparison (v6.0):**
 
@@ -2383,9 +2338,9 @@ The following benchmarks are from the Mersennet reference implementation (Rust, 
 | **BASE** | Op Stack | ~2s (L2) | ~2K | N/A | N/A | No | No |
 | **XDC** | XDPoS | ~2s | ~2K | N/A | N/A | No | No |
 | **TRON** | DPoS | ~3s | ~2K | N/A | N/A | No | No |
-| **Mersennet** | **Two-round BFT (HotStuff-2 implemented)** | **~2s live (~200ms HotStuff-2 bench)** | **~60K+** | **1.5M ops/s** | **Precompile (atomic)** | **FBA + Commit-Reveal** | **Block-STM** |
+| **Mersennet** | **Leader-gated BFT (HotStuff-2 designed)** | **~2s** | ~700 transfers/s (network) | ~200 orders/s (network) | **Precompile (atomic)** | FBA + commit-reveal designed, not active | Block-STM designed, not active |
 
-**Mersennet's unique position**: The only chain combining parallel EVM execution (Monad/Solana-class throughput), native high-performance CLOB (Hyperliquid-class matching), atomic EVM ↔ CLOB composability (unique), and comprehensive MEV protection (FBA + commit-reveal).
+**Mersennet's position**: a native order book precompile in the EVM gives atomic EVM ↔ CLOB composability in one transaction; parallel execution and MEV protection (FBA + commit-reveal) are designed on top (implemented in the codebase, not active on the testnet).
 
 ### 14.7 Deep Comparison: Mersennet vs. Hyperliquid HyperEVM *(v6.0)*
 
@@ -2411,7 +2366,7 @@ These execute **sequentially in separate environments**. Smart contracts on Hype
 | Vault rebalance + order + callback | **3+ blocks minimum** | **1 transaction** |
 | Smart contract market maker | Limited (delayed orders) | **Full real-time** |
 | Liquidation check + hedge | Different blocks | **Same function call** |
-| Gas cost for order | ~47K (CoreWriter) | ~50K (precompile) |
+| Gas cost for order | ~47K (CoreWriter) | 50K (precompile call; ~70K for the whole transaction) |
 | EVM status | Alpha (evolving) | Working, tested |
 
 #### 14.7.3 Why This Matters
@@ -2448,10 +2403,10 @@ This is a fundamental architecture change that risks destabilizing their $10B+ p
 #### 15.1.2 Key Dependencies
 
 - **revm**: EVM implementation
-- **sled**: Embedded database (legacy backend)
-- **redb**: Production ACID/MVCC storage (v7.0)
+- **sled**: Embedded database (the default and production backend)
+- **redb**: Optional ACID/MVCC storage backend (v7.0)
 - **k256**: ECDSA cryptography
-- **snow**: Noise protocol encryption (v7.0)
+- **snow**: Noise protocol (v7.0; reserved module, P2P traffic is not encrypted today)
 - **x25519-dalek**: X25519 key exchange (v7.0)
 - **serde**: Serialization
 - **tungstenite**: WebSocket real-time subscriptions (v7.0)
@@ -2467,14 +2422,14 @@ This is a fundamental architecture change that risks destabilizing their $10B+ p
 
 Mersennet supports two storage backends via the `StateBackend` trait, selectable at runtime via configuration:
 
-**Sled** (legacy/development):
+**Sled** (default; the production backend of the testnet):
 - `accounts`: Address → AccountRecord
 - `storage`: (Address, U256) → U256
 - `mersennet_orders`: "state" → MersennetOrdersSnapshot
 - `bridge_orders_to_evm`: "queue" → BridgeQueueRecord
 - `bridge_evm_to_orders`: "queue" → BridgeQueueRecord
 
-**redb** (production, v7.0):
+**redb** (optional, v7.0):
 - `accounts`: \[u8\] → \[u8\] (bincode-encoded AccountRecord)
 - `storage`: \[u8\] → \[u8\] (contract storage slots)
 - `mersennet_orders`: \[u8\] → \[u8\] (MersennetOrdersSnapshot)
@@ -2502,7 +2457,7 @@ crates/
 │   │                           # bridge, governance, identity, prometheus,
 │   │                           # shielded_* subsystems, config, crypto
 ├── network/                    # `mersennet-network`: p2p.rs, net_transport.rs
-│   │                           # (TCP sync + UDP gossip), noise.rs encryption
+│   │                           # (TCP sync + UDP gossip), noise.rs (reserved)
 ├── rpc/                        # `mersennet-rpc`: rpc.rs, rpc_router.rs,
 │   │                           # rpc_shielded.rs, ws.rs (WebSocket subscriptions)
 ├── node/                       # `mersennet-node`: binaries: mersennet,
@@ -2512,15 +2467,11 @@ crates/
 │   │                           # ElGamal, Noir circuit harness
 └── state-proof/                # `mersennet-state-proof`: SP1 state-transition
                                 # proof envelopes and prover/verifier glue
-sdk/                            # TypeScript SDK (@mersennet/sdk)
-sdk-python/                     # Python SDK (mersennet-sdk)
-sdk-go/                         # Go SDK
-validator-explorer/             # Block explorer web UI (index.html, app.js)
-contracts/                      # Solidity (IMersennetOrders.sol, MersennetBridge.sol,
-                                # Groth16Verifier.sol, Mersennet Swap, examples)
 ```
 
-**Total implementation**: ~47,500 lines of Rust across ~106 source files in the workspace, plus the TypeScript/Python/Go SDKs and block explorer. 276 Rust tests passing.
+The SDKs (TypeScript `@mersennet/sdk`, Python `mersennet-sdk`, Go `sdk-go`), the block explorer and the Solidity contracts live in separate repositories.
+
+**Total implementation**: about 70,000 lines of Rust across about 120 source files in the workspace, with 475 tests in the current release.
 
 ### 15.4 Configuration System
 
@@ -2612,14 +2563,14 @@ Prometheus metrics exposed at `/metrics`:
 
 The following items from v5.0's roadmap have been implemented:
 
-- ✅ **Parallel EVM Execution**: Block-STM optimistic concurrency control
-- 🔬 **HotStuff-2 Consensus**: two-phase BFT pipeline implemented and benchmarked (33% faster finality); the live network runs the leader-gated single-vote protocol
+- 🔬 **Parallel EVM Execution**: Block-STM optimistic concurrency control (implemented in the codebase, not active on the testnet)
+- 🔬 **HotStuff-2 Consensus**: two-phase BFT pipeline implemented in the codebase, not active on the testnet; the live network runs the leader-gated single-vote protocol
 - ✅ **CLOB Precompile**: EVM-callable order book at `0x0100`
-- ✅ **Frequent Batch Auctions**: MEV-resistant uniform-price auctions
-- ✅ **Commit-Reveal MEV Protection**: Two-phase EVM transaction submission
+- 🔬 **Frequent Batch Auctions**: MEV-resistant uniform-price auctions (implemented in the codebase, not active on the testnet)
+- 🔬 **Commit-Reveal MEV Protection**: Two-phase EVM transaction submission (implemented in the codebase, not active on the testnet)
 - ✅ **Transaction Signature Verification**: ECDSA secp256k1 signing and recovery
 - ✅ **Multi-Pool Mempool**: Pending/queued/base_fee pools with validation pipeline
-- ✅ **Insurance Fund + ADL**: Protocol-level liquidation backstop
+- ✅ **Insurance Fund**: Protocol-level liquidation backstop (auto-deleveraging is implemented in the codebase, not active on the testnet; an uncovered loss is recorded as bad debt)
 - ✅ **CI/CD Pipeline**: GitHub Actions with check, test, clippy, fmt
 - ✅ **Multi-Node Testnet**: Docker Compose with 3-validator deployment
 - ✅ **Prometheus Metrics**: Full observability with structured logging
@@ -2628,15 +2579,15 @@ The following items from v5.0's roadmap have been implemented:
 
 - ✅ **Storage backends (redb and sled)**: pure-Rust ACID-compliant MVCC storage (redb) via the pluggable `StateBackend` trait, runtime-selectable (`storage_backend: "redb"` or `"sled"`); the public testnet runs sled.
 - ✅ **WebSocket Subscriptions**: Real-time event streaming for `NewHeads`, `NewPendingTransactions`, `Logs`, `MersennetOrdersTrades`, `MersennetOrdersBook`, and `BatchAuctionResults`. Configurable via `ws.enabled` / `ws.addr`.
-- ✅ **Block Pipeline**: Overlapping execution of block N+1 with consensus of block N (Monad-class pipelining). Configurable depth, automatic drain-and-commit.
+- 🔬 **Block Pipeline**: Overlapping execution of block N+1 with consensus of block N (Monad-style pipelining). Configurable depth, automatic drain-and-commit. Implemented in the codebase, not active on the testnet.
 - 🔬 **Noise Protocol Encryption**: `Noise_XX_25519_ChaChaPoly_BLAKE2s` handshake and transport implemented as a module (same pattern as libp2p and WireGuard); not yet wired into the UDP gossip layer, so P2P traffic is signed but unencrypted.
-- ✅ **ZK State Proofs**: Modular prover framework with `StateProver` trait, `MockProver` implementation, batch aggregation (`BatchProofAggregator`), and checkpoint chain verification (`CheckpointStore`). Wired into block production loop for periodic proof checkpoints.
-- ✅ **Account Abstraction (ERC-4337)**: Full `UserOperation` lifecycle: `EntryPoint` with nonce/gas/signature validation, `UserOpMempool` with sender indexing, `Bundler` for bundle creation, paymaster staking support.
+- 🔬 **ZK State Proofs**: Modular prover framework with `StateProver` trait, `MockProver` implementation, batch aggregation (`BatchProofAggregator`), and checkpoint chain verification (`CheckpointStore`). ZK checkpoints are implemented in the codebase, not active on the testnet; the per-block proof on the testnet is a development-prover proof of the shielded pool's transition (empty until the privacy hard fork).
+- 🔬 **Account Abstraction (ERC-4337)**: Full `UserOperation` lifecycle: `EntryPoint` with nonce/gas/signature validation, `UserOpMempool` with sender indexing, `Bundler` for bundle creation, paymaster staking support. Implemented in the codebase, not active on the testnet.
 - 🚧 **Cross-Chain Bridge Infrastructure** *(implemented in the node, not yet live)*: Multi-chain deposit/withdrawal (Ethereum, Arbitrum, Optimism, Base, custom chains), relayer verification, token configuration with min/max/daily limits, Merkle proof generation for withdrawal finalization. The bridge is not wired to public RPC and no bridge contracts are deployed on any external chain yet.
 - ✅ **TypeScript SDK**: `MersennetProvider` (JSON-RPC), `MersennetSubscription` (WebSocket), `MersennetOrders` (CLOB interaction), `MersennetPrecompile` (ABI encoding for `0x0100`). 1,012 lines.
 - ✅ **Block Explorer**: Standalone dark-themed web UI for blocks, transactions, order book, validators, and search. 1,272 lines.
-- ✅ **Production Hardening**: Graceful shutdown (Ctrl+C handler), health check logging, startup banner, ZK checkpoint scheduling.
-- ✅ **Test Suite Expansion**: 276 tests passing across the workspace (including integration tests covering redb lifecycle, parallel execution, WebSocket subscriptions, pipeline, ZK proofs, Noise encryption, FBA, and commit-reveal).
+- ✅ **Production Hardening**: Graceful shutdown (Ctrl+C handler), health check logging, startup banner.
+- ✅ **Test Suite Expansion**: 475 tests in the current release, across the workspace (including integration tests covering redb lifecycle, parallel execution, WebSocket subscriptions, pipeline, ZK proofs, Noise encryption, FBA, and commit-reveal).
 
 ### 16.3 Short-Term (Months 1-3)
 
@@ -2691,7 +2642,7 @@ Mersennet's unified architecture, combining EVM programmability with native orde
 
 **Example Workflow**:
 1. Issuer deploys an RWA token contract (e.g., a bond token representing $1M face value)
-2. Buyers and sellers submit limit orders via `mersennet_orders_submitOrder`
+2. Buyers and sellers submit limit orders as signed transactions to the order-book precompile (`0x…0100`), sent with `eth_sendRawTransaction`
 3. Matching engine executes trades; EVM updates token balances
 4. Bridge messages can trigger off-chain settlement (e.g., delivery vs. payment) via EVM callbacks
 
@@ -2712,7 +2663,7 @@ The bridge enables EVM contracts (e.g., collateral managers, oracles) to interac
 
 **Use Case: Tokenized Bond Market**
 1. Issuer mints bond tokens (ERC-20) with maturity, coupon, and face value
-2. Market created via `mersennet_orders_addMarket` for the bond token
+2. Market created with `createMarket` on the order-book precompile (permissionless, with a listing fee in MRSN)
 3. Institutional buyers and sellers submit limit orders
 4. Trades execute with price-time priority; EVM records ownership
 5. Coupon payments and principal redemption are triggered by EVM logic (oracle or time-based)
@@ -2725,7 +2676,7 @@ The bridge enables EVM contracts (e.g., collateral managers, oracles) to interac
 
 **Mersennet Solution**: **Fully on-chain order books** with MersennetOrders:
 
-- **Perpetual futures**: Market per asset (e.g., BTC-PERP, ETH-PERP); users deposit collateral, open long/short positions via limit or market orders
+- **Perpetual futures**: Market per asset (e.g., BTC-PERP, ETH-PERP); users deposit collateral, open long/short positions via limit orders (GTC, IOC or FOK)
 - **Options**: Markets for strike/expiry combinations; matching engine handles bid/ask
 - **Swaps**: Fixed-for-floating or basis swaps with order books
 
@@ -2780,7 +2731,7 @@ As in Ethereum, transaction fees serve two purposes: (1) compensate validators f
 
 - **Target gas**: $G_{target} = G_{limit} / \gamma$
 - **Base fee adjustment**: Increases when $G_{used} > G_{target}$, decreases when $G_{used} < G_{target}$
-- **Burned fees**: Base fee × gas used is destroyed, creating deflationary pressure
+- **Base fee split**: since block 1,969,200, 25% of base fee × gas used is burned, 50% goes to the protocol treasury and 25% to the block proposer; the burned part creates deflationary pressure
 
 This design ensures the network self-regulates: high demand raises fees and discourages low-value transactions; low demand lowers fees and attracts usage. The elasticity multiplier and max-change denominator control how quickly the base fee responds.
 
@@ -2800,8 +2751,8 @@ MersennetOrders, by contrast, is **not** Turing-complete. Its logic is fixed: or
 Like Ethereum and Bitcoin, Mersennet requires every full node to process every transaction. Throughput is therefore bounded by:
 
 - Block gas limit (30M default)
-- Block time (sub-second target)
-- Order matching throughput (10,000+ orders/sec estimated)
+- Block time (about 2 seconds on the testnet)
+- Order transactions (about 70,000 gas each, so at most about 200 orders a second on the network today)
 
 **Horizontal scaling**: Multiple validators participate in consensus; each executes the same block and verifies the same state transition. Throughput does not scale with validator count: all validators do the same work.
 
@@ -2812,7 +2763,7 @@ Like Ethereum and Bitcoin, Mersennet requires every full node to process every t
 
 ### 18.4 Centralization Risks
 
-**Validator concentration**: If a small number of entities control >1/3 of stake, they could theoretically halt finality. Mitigations: (1) broad validator set, (2) stake limits per validator (governance), (3) slashing for absenteeism.
+**Validator concentration**: If a small number of entities control >1/3 of stake, they could theoretically halt finality. Mitigations: (1) broad validator set, (2) stake limits per validator (governance), (3) benching and jailing of absent validators (downtime is never slashed).
 
 **Mining/validation centralization**: Unlike Bitcoin's ASIC-dominated mining, Mersennet's PoS does not favor specialized hardware. Validators need only standard servers with reliable connectivity.
 
@@ -2824,75 +2775,75 @@ Like Ethereum and Bitcoin, Mersennet requires every full node to process every t
 - **Validator onboarding**: permissionless since block 1,348,200 (staking precompile); the genesis set only seeded the first epochs.
 - **Network encryption**: P2P messages are unencrypted; TLS or noise protocol is planned.
 - **Bridge queue limits**: Queues have configurable max length; under high load, oldest messages may be evicted (FIFO). Applications must handle backpressure.
-- **Parallel execution accuracy** *(v6.0)*: Static dependency analysis uses heuristic address extraction. Delegate calls or self-modifying contracts may produce inaccurate access sets. MVCC validation detects these cases and triggers sequential fallback.
+- **Parallel execution accuracy** *(v6.0, not active on the testnet)*: Static dependency analysis uses heuristic address extraction. Delegate calls or self-modifying contracts may produce inaccurate access sets. MVCC validation detects these cases and triggers sequential fallback.
 - **CLOB precompile global state** *(v6.0)*: The precompile uses a global `Arc<Mutex<>>` for MersennetOrders state access. This is thread-safe but limits precompile calls to serial execution within a block. Future work: per-market locking for parallel precompile calls.
-- **FBA clearing price precision** *(v6.0)*: Pro-rata fills use integer division which may leave small residuals. These are allocated to the last matched order.
+- **FBA clearing price precision** *(v6.0, not active on the testnet)*: Pro-rata fills use integer division which may leave small residuals. These are allocated to the last matched order.
 
 ### 18.6 Comparison with Existing Systems
 
 | Feature | Bitcoin | Ethereum | Solana | Hyperliquid | dYdX v4 | **Mersennet v7** |
 |--------|---------|----------|--------|------------|---------|-------------|
-| Consensus | PoW | Gasper PoS | PoH+Tower | HyperBFT | CometBFT | **Leader-gated BFT PoS** (HotStuff-2 path) |
-| Execution | Script | Sequential EVM | Parallel BPF | HyperCore + HyperEVM (dual) | EVM-like | **Parallel EVM + Pipeline** |
-| Order Matching | None | Contract | None | Native 200K/s | Native | **Native 1.5M/s** |
+| Consensus | PoW | Gasper PoS | PoH+Tower | HyperBFT | CometBFT | **Leader-gated BFT PoS** (HotStuff-2 designed) |
+| Execution | Script | Sequential EVM | Parallel BPF | HyperCore + HyperEVM (dual) | EVM-like | **EVM + native CLOB** (parallel EVM and pipeline designed, not active) |
+| Order Matching | None | Contract | None | Native 200K/s | Native | **Native** (~200 orders/s on the network; engine benchmark ~2.5M ops/s) |
 | EVM ↔ CLOB | N/A | N/A | N/A | **Async** (CoreWriter, next-block, delayed) | Bridge | **Precompile (atomic, same-tx)** |
 | Fill result in same tx | N/A | N/A | N/A | **No** (fills in future block) | No | **Yes** |
-| MEV Protection | None | PBS (partial) | None | None on EVM | None | **FBA + Commit-Reveal** |
-| Finality | ~60 min | ~12 min | ~400ms | ~200ms | ~1.5s | **~2s live (~200ms HotStuff-2 bench)** |
+| MEV Protection | None | PBS (partial) | None | None on EVM | None | FBA + commit-reveal designed, not active |
+| Finality | ~60 min | ~12 min | ~400ms | ~200ms | ~1.5s | **~2s** |
 | State Model | UTXO | Account | Account | Dual (Core+EVM) | Account | **Multi-domain (unified)** |
-| Account Abstraction | No | ERC-4337 | No | No | No | **ERC-4337 native** |
+| Account Abstraction | No | ERC-4337 | No | No | No | ERC-4337 designed, not active |
 | Cross-Chain Bridge | No | External | Wormhole | No | IBC | **Multi-chain infrastructure (implemented, not yet live)** |
 | P2P Encryption | None | DevP2P | QUIC | Custom | Tendermint | Signed, unencrypted (**Noise XX** planned) |
-| ZK Proofs | No | No | No | No | No | **State proof framework** |
-| TPS | ~7 | ~15 | ~65K | ~200K ops | ~1K | **~60K EVM + 1.5M CLOB** |
+| ZK Proofs | No | No | No | No | No | State proof framework (development prover on the testnet) |
+| TPS | ~7 | ~15 | ~65K | ~200K ops | ~1K | ~700 transfers/s on the network (engine benchmark ~70K/s) |
 
-Mersennet's distinguishing feature is **TRUE atomic composability**: the CLOB precompile at `0x0100` allows Solidity smart contracts to place orders, receive fill results, and react to them in a **single transaction**. Hyperliquid's HyperEVM, while a major step forward, fundamentally cannot achieve this: CoreWriter actions are queued for the next block and intentionally delayed by seconds. This structural difference means Mersennet can support DeFi use cases (smart contract MMs, vault strategies, atomic liquidation+hedge) that are impossible on any other chain, including Hyperliquid.
+Mersennet's distinguishing feature is **TRUE atomic composability**: the CLOB precompile at `0x0100` allows Solidity smart contracts to place orders, receive fill results, and react to them in a **single transaction**. Hyperliquid's HyperEVM, while a major step forward, fundamentally cannot achieve this: CoreWriter actions are queued for the next block and intentionally delayed by seconds. This structural difference means Mersennet can support DeFi use cases (smart contract MMs, vault strategies, atomic liquidation+hedge) in one transaction, which Hyperliquid's async design cannot.
 
 ---
 
 ## 19. Conclusion
 
-Mersennet v7.0 represents a production-grade blockchain architecture that unifies parallel EVM execution, native high-performance order matching, MEV-resistant trade execution, account abstraction, cross-chain bridges, and ZK state proofs within a single canonical state. No other blockchain combines all of these capabilities.
+Mersennet v7.0 describes a blockchain architecture that unifies EVM execution and native order matching within a single canonical state, with parallel execution, MEV-resistant trade execution, account abstraction, cross-chain bridges and ZK state proofs designed on top (implemented in the codebase; their status on the testnet is noted throughout this paper).
 
 **Key achievements (v6.0 → v7.0):**
 
-1. **Parallel EVM Execution**: Block-STM optimistic concurrency control achieving ~60,000 TPS in benchmarks, competitive with Solana and Monad
-2. **CLOB Precompile**: The first EVM precompile for atomic smart contract ↔ order book interaction, enabling composable DeFi strategies impossible on any other chain
-3. **HotStuff-2 Consensus Pipeline**: Two-phase BFT implemented and benchmarked at ~200ms finality (33% faster than CometBFT and competitive with Hyperliquid's HyperBFT); the live network currently runs two-round BFT at a 2s block interval
-4. **Native CLOB Performance**: 1.5M operations/second matching engine, ~7.5x faster than Hyperliquid with full EVM composability that Hyperliquid lacks
-5. **MEV Protection**: Layered defense with Frequent Batch Auctions (eliminates order book front-running) and Commit-Reveal Pool (protects EVM transactions)
-6. **Production Storage**: ACID-compliant redb backend with pluggable `StateBackend` trait, MVCC support, and crash-safe persistence
-7. **Account Abstraction**: ERC-4337-compatible UserOperation bundling, EntryPoint validation, paymaster support, enabling smart contract wallets for institutional UX
+1. **Parallel EVM Execution**: Block-STM optimistic concurrency control, implemented in the codebase, not active on the testnet
+2. **CLOB Precompile**: A native order book precompile in the EVM for atomic smart contract ↔ order book interaction, enabling composable DeFi strategies in one transaction (live on the testnet)
+3. **HotStuff-2 Consensus Pipeline**: Two-phase BFT implemented in the codebase, not active on the testnet; the live network runs leader-gated BFT (one finality vote per validator) at a ~2s block interval
+4. **Native CLOB Performance**: about 2.5 million order-matching operations a second in the engine benchmark (`tps-bench`, 27 Dec 2026, one Intel i9-13900K); the network can carry about 200 orders a second today
+5. **MEV Protection**: Layered design with Frequent Batch Auctions (against order book front-running) and Commit-Reveal Pool (for EVM transactions), implemented in the codebase, not active on the testnet
+6. **Storage**: sled as the default and production backend, with an optional ACID-compliant redb backend (MVCC) through the pluggable `StateBackend` trait
+7. **Account Abstraction**: ERC-4337-compatible UserOperation bundling, EntryPoint validation, paymaster support, implemented in the codebase, not active on the testnet
 8. **Cross-Chain Bridge Infrastructure**: Multi-chain deposit/withdrawal infrastructure with relayer verification (Ethereum, Arbitrum, Optimism, Base, custom chains), implemented in the node but not yet wired to public RPC or live on any network
-9. **ZK State Proofs**: Modular framework with mock prover, batch aggregation, and checkpoint chains for trustless light clients and future STARK integration
-10. **Noise P2P Encryption**: Authenticated, encrypted peer communication using the same pattern as libp2p and WireGuard
-11. **Block Pipeline**: Overlapping execution and consensus for doubled effective throughput (Monad-class pipelining)
+9. **ZK State Proofs**: Modular framework with mock prover, batch aggregation, and checkpoint chains for trustless light clients and future STARK integration; on the testnet the per-block proof is a development-prover proof of the shielded pool's transition, and checkpoints are not active
+10. **Noise P2P Encryption**: A `Noise_XX_25519_ChaChaPoly_BLAKE2s` module (the same pattern as libp2p and WireGuard); reserved, not active: P2P messages are signed but not encrypted
+11. **Block Pipeline**: Overlapping execution and consensus (Monad-style pipelining), implemented in the codebase, not active on the testnet
 12. **Developer Tooling**: TypeScript SDK (1,012 lines), Block Explorer (1,272 lines), WebSocket subscriptions for real-time events
-13. **Economic Security**: PoS with escalating slashing, insurance fund, auto-deleveraging, and halving token economics
-14. **Production Hardening**: Graceful shutdown, health checks, 276 tests passing, comprehensive benchmarks
+13. **Economic Security**: PoS with benching and escalating jails (downtime is never slashed; penalties for double-signing are planned before mainnet), an insurance fund with bad-debt accounting, and halving token economics
+14. **Production Hardening**: Graceful shutdown, health checks, 475 tests in the current release, an engine benchmark (`tps-bench`)
 
 **Competitive positioning:**
 
 | Capability | Best-in-Class Competitor | Mersennet v7 |
 |-----------|--------------------------|----------------|
-| EVM Throughput | Monad (~10K TPS) | ~60K TPS benchmarked (parallel + pipeline) |
-| Order Matching | Hyperliquid (200K ops/s) | 1.5M ops/s benchmarked |
-| Finality | Hyperliquid (~200ms) | ~2s live; ~200ms benchmarked (HotStuff-2) |
-| EVM ↔ CLOB | None (no chain has this) | **Precompile (atomic)** |
-| MEV Protection | Ethereum (PBS, partial) | FBA + Commit-Reveal |
-| Account Abstraction | Ethereum (ERC-4337 external) | ERC-4337 native |
-| Cross-Chain | Cosmos (IBC) | Multi-chain bridge |
-| ZK Proofs | zkSync (validity proofs) | State proof framework |
+| EVM Throughput | Monad (~10K TPS) | ~700 transfers/s on the network; engine ~70,000/s measured (`tps-bench`) |
+| Order Matching | Hyperliquid (200K ops/s) | ~200 orders/s on the network; engine ~2.5M ops/s measured |
+| Finality | Hyperliquid (~200ms) | ~2s |
+| EVM ↔ CLOB | Hyperliquid (async CoreWriter, next block) | **Precompile (atomic)** |
+| MEV Protection | Ethereum (PBS, partial) | FBA + commit-reveal (designed, not active) |
+| Account Abstraction | Ethereum (ERC-4337 external) | ERC-4337 (designed, not active) |
+| Cross-Chain | Cosmos (IBC) | Multi-chain bridge (implemented, not live) |
+| ZK Proofs | zkSync (validity proofs) | State proof framework (development prover) |
 | Smart Contracts | Ethereum (full EVM) | Full EVM + precompile |
 
-The concept of a multi-domain state transition function with parallel execution, atomic cross-domain precompiles, account abstraction, and cross-chain bridges provides a platform with unique potential. Rather than choosing between a general-purpose chain (Ethereum), a parallel chain (Monad), or a specialized trading chain (Hyperliquid), Mersennet offers all three in a single, coherent system, now with the production infrastructure to back it.
+The concept of a multi-domain state transition function with atomic cross-domain precompiles provides a platform with real potential. Rather than choosing between a general-purpose chain (Ethereum), a parallel chain (Monad), or a specialized trading chain (Hyperliquid), Mersennet aims to offer all three in a single, coherent system.
 
 We believe Mersennet is well-positioned to capture the intersection of:
 - **Real-world asset tokenization** ($16T+ market by 2030): Programmable compliance + institutional-grade order books
 - **On-chain derivatives** ($2.5T+ market): Full EVM DeFi composability + native CLOB performance
 - **Institutional credit** ($2.5T+ market): Transparent price discovery + EVM settlement logic
 
-The implementation comprises ~47,500 lines of Rust across ~106 source files, with comprehensive test coverage (330+ tests), a live public testnet with an open validator set, CI/CD, and Prometheus observability.
+The implementation comprises about 70,000 lines of Rust across about 120 source files, with 475 tests in the current release, a live public testnet with an open validator set, CI/CD, and Prometheus observability.
 
 As Mersennet continues to evolve toward mainnet, we welcome contributions from researchers, developers, and the broader blockchain community.
 
@@ -2930,7 +2881,6 @@ As Mersennet continues to evolve toward mainnet, we welcome contributions from r
 - revm: Rust EVM implementation. https://github.com/bluealloy/revm
 - sled: Embedded database. https://github.com/spacejam/sled
 - Ethereum Yellow Paper: Formal specification of Ethereum. https://ethereum.github.io/yellowpaper/paper.pdf
-- Mersennet Technical Reference: docs/TECHNICAL_REFERENCE.md (this repository)
 
 ### 20.4 Further Reading
 
@@ -2993,16 +2943,16 @@ As Mersennet continues to evolve toward mainnet, we welcome contributions from r
 - **QC**: Quorum Certificate; proof that 2/3+ of stake has voted for a specific block
 - **RPC**: Remote Procedure Call
 - **Slashing**: Economic penalty for validator misbehavior
-- **Super majority**: 2/3 of stake; threshold for finality
+- **Super majority**: more than 2/3 of the active stake; threshold for finality
 - **TTL**: Time-To-Live
 - **Unbonding**: Process of withdrawing staked tokens after a waiting period
 - **VWAP**: Volume-Weighted Average Price; used for position entry price calculation
 
 ## Appendix C: Version History
 
-- **v7.1** (June 2026): **Tokenomics & collateral finalization**. Mersenne-prime tokenomics adopted across the protocol: supply cap $2^{89}-1$ wei (≈618.97M MRSN, a hard ceiling), initial block reward $2^{61}-1$ wei (≈2.3 MRSN), halving every 33,550,336 blocks (the 5th perfect number $2^{12}(2^{13}-1)$, whose Mersenne factor $2^{13}-1=8191$ is the mainnet chain ID); block-reward emission converges to ≈154.72M MRSN. CLOB collateral is now **backed 1:1 by escrowed native MRSN**: `depositCollateral` moves native MRSN into the precompile escrow (`0x0100`) and `withdrawCollateral` pays it back, so an unbackable deposit reverts rather than minting collateral. WebSocket `MersennetOrdersTrades` fill events are now emitted to subscribers.
-- **v7.0** (March 2026): **Production infrastructure release**. Production storage engine (redb with ACID/MVCC via pluggable `StateBackend` trait), WebSocket real-time subscriptions (6 event types), Block pipeline (overlapping execution+consensus), Noise protocol P2P encryption (Noise_XX_25519_ChaChaPoly_BLAKE2s), ZK state proofs (modular prover framework with batch aggregation and checkpoint chains), Account Abstraction (ERC-4337 UserOperation/EntryPoint/Bundler), Cross-chain bridge infrastructure (Ethereum/Arbitrum/Optimism/Base with relayer verification), TypeScript SDK (1,012 lines), Block Explorer (1,272 lines), production hardening (graceful shutdown, health checks), 72 tests passing, 36 Rust source files, 15,205 lines of Rust
-- **v6.0** (March 2026): **Major architecture upgrade**. Parallel EVM execution (Block-STM optimistic concurrency, MVCC validation, automatic fallback), HotStuff-2 two-phase BFT consensus (33% faster finality, Quorum Certificates, 2-chain commit rule), CLOB Precompile at `0x0100` (8 Solidity-callable functions for atomic EVM ↔ order book interaction), Frequent Batch Auctions (uniform-price MEV-resistant matching), Commit-Reveal MEV protection, Insurance Fund + Auto-Deleveraging, match-time margin validation, comprehensive competitive analysis (vs. Ethereum, Solana, Monad, Sei, Aptos, Sui, Hyperliquid, dYdX, BASE, XDC, TRON), updated benchmarks (60K+ TPS parallel, 1.5M ops/s matching, ~200ms finality), expanded Related Work table, updated code organization (28 source files, 10,600 lines), 16 academic references
+- **v7.1** (June 2026): **Tokenomics & collateral finalization**. Mersenne-prime tokenomics adopted across the protocol: supply cap $2^{89}-1$ wei (≈618.97M MRSN, the design limit), initial block reward $2^{61}-1$ wei (≈2.3 MRSN), halving every 33,550,336 blocks (the 5th perfect number $2^{12}(2^{13}-1)$, whose Mersenne factor $2^{13}-1=8191$ is the mainnet chain ID); block-reward emission converges to ≈154.72M MRSN. CLOB collateral is now **backed 1:1 by escrowed native MRSN**: `depositCollateral` moves native MRSN into the precompile escrow (`0x0100`) and `withdrawCollateral` pays it back, so an unbackable deposit reverts rather than minting collateral. WebSocket `MersennetOrdersTrades` fill events are now emitted to subscribers.
+- **v7.0** (March 2026): **Production infrastructure release**. Optional storage engine (redb with ACID/MVCC via pluggable `StateBackend` trait), WebSocket real-time subscriptions (6 event types), Block pipeline (overlapping execution+consensus), Noise protocol P2P encryption (Noise_XX_25519_ChaChaPoly_BLAKE2s), ZK state proofs (modular prover framework with batch aggregation and checkpoint chains), Account Abstraction (ERC-4337 UserOperation/EntryPoint/Bundler), Cross-chain bridge infrastructure (Ethereum/Arbitrum/Optimism/Base with relayer verification), TypeScript SDK (1,012 lines), Block Explorer (1,272 lines), production hardening (graceful shutdown, health checks), 72 tests passing, 36 Rust source files, 15,205 lines of Rust
+- **v6.0** (March 2026): **Major architecture upgrade**. Parallel EVM execution (Block-STM optimistic concurrency, MVCC validation, automatic fallback), HotStuff-2 two-phase BFT consensus (Quorum Certificates, 2-chain commit rule), CLOB Precompile at `0x0100` (8 Solidity-callable functions for atomic EVM ↔ order book interaction), Frequent Batch Auctions (uniform-price MEV-resistant matching), Commit-Reveal MEV protection, Insurance Fund + Auto-Deleveraging, match-time margin validation, comprehensive competitive analysis (vs. Ethereum, Solana, Monad, Sei, Aptos, Sui, Hyperliquid, dYdX, BASE, XDC, TRON), updated benchmarks (replaced in this edition by the measured `tps-bench` figures of §14.6), expanded Related Work table, updated code organization (28 source files, 10,600 lines), 16 academic references
 - **v5.0** (January 2026): Technical depth, adding position VWAP formula, entry price update math, order book complexity table (Big-O), EIP-1559 numerical example, Attack Analysis probability formulae (Bitcoin Gambler's Ruin comparison), Benchmarks section (block execution, order matching, RPC latency), expanded Appendix A (complexity notation, probability), new Appendix D (Complexity Analysis), new Appendix E (Formulae Reference)
 - **v4.0** (January 2026): Incorporates patterns from top blockchain whitepapers, adding Preface & scope, Related Work table, Terminology, performance numbers, Attack Analysis, wire formats
 - **v3.0** (January 2026): Ethereum-style expansion, adding conceptual intro, Applications, Miscellanea, comparison table
@@ -3038,9 +2988,9 @@ Summary of asymptotic complexity for key operations:
 | **Commit-Reveal** *(v6.0)* | Commit/Reveal | $O(1)$ hash | $O(1)$ |
 | | Prune expired | $O(n)$ | - |
 | **Bridge** | Enqueue/Dequeue | $O(1)$ | $O(1)$ |
-| **State** | Commit (incremental) | $O(|dirty|)$ | - |
+| **State** | Commit (full rewrite) | $O(N)$ | - |
 | | State root | $O(N \log N)$ sort + hash | $O(N)$ |
-| **Consensus (CometBFT)** | Finality round | $O(|V|)$ messages | $O(|V|)$ |
+| **Consensus (live, one vote each)** | Finality votes | $O(|V|)$ messages | $O(|V|)$ |
 | **Consensus (HotStuff-2)** *(v6.0)* | Propose + Vote | $O(|V|)$ linear | $O(|V|)$ |
 | | QC formation | $O(|V|)$ | $O(|V|)$ |
 | | 2-chain commit | $O(1)$ | $O(1)$ |
@@ -3057,7 +3007,7 @@ $n$ = mempool/batch size, $k$ = txs per sender or parallel groups, $m$ = selecte
 |---------|-------------|
 | $S = (S_{evm}, S_{orders}, S_{bridge})$ | Multi-domain state |
 | $T = \lfloor 2 S_{total} / 3 \rfloor + 1$ | Finality threshold |
-| $\text{proposer}(h) = v_{(h \bmod n) + 1}$ | Round-robin proposer ($L_t = (v_1,\ldots,v_n)$, $n = |V_t|$) |
+| $\text{proposer}(h, r) = L_t[((h + r) \bmod n) + 1]$ | Round-robin proposer ($L_t$ = address-sorted active set without benched validators, $n$ its length, $r$ the round) |
 | $R(h) = R_0 \cdot 2^{-\lfloor h/H \rfloor}$ | Block reward (halving) |
 | $reward_v = R \cdot s_v / S_{\mathrm{total}}$ | Per-validator reward ($s_v$ = stake of validator $v$) |
 
@@ -3068,13 +3018,13 @@ $n$ = mempool/batch size, $k$ = txs per sender or parallel groups, $m$ = selecte
 | $QC = (blockHash, height, round, signers, aggregateStake)$ | Quorum Certificate |
 | $\text{commit}(B) \iff \exists QC_r(B) \land \exists QC_{r+1}(B')$ | 2-chain commit rule |
 | $timeout(r) = base + (r - lastCommit) \cdot delta$ | Progressive timeout |
-| $leader(h, r) = validators[(h + r) \bmod n]$ | Leader rotation (live); weighted election is the design target |
+| $leader(h, r) = validators[(h + r) \bmod n]$ | Leader rotation (live); weighted election is a design option |
 
-### Slashing
+### Slashing (planned design)
 
 | Formula | Description |
 |---------|-------------|
-| $P_{escalated} = P_{base} + (offenses + misses) \cdot step$ | Escalated penalty (bps) |
+| $P_{escalated} = P_{base} + (offenses + misses) \cdot step$ | Planned escalated penalty (bps); downtime is never slashed |
 | $slashAmount = stake \cdot P_{escalated} / 10{,}000$ | Slash amount |
 
 ### Fee Market (EIP-1559)
@@ -3084,7 +3034,7 @@ $n$ = mempool/batch size, $k$ = txs per sender or parallel groups, $m$ = selecte
 | $G_{target} = G_{limit} / \gamma$ | Target gas per block |
 | $baseFee_{t+1} = baseFee_t (1 + (G_{used} - G_{target})/(G_{target} \cdot D))$ | Base fee update |
 | $fee = gasUsed \cdot gasPrice$ | Transaction fee |
-| $burned = baseFee \cdot G_{used}$ | Burned per block |
+| $burned = 0.25 \cdot baseFee \cdot G_{used}$ | Burned per block since block 1,969,200 (50% to the treasury, 25% to the proposer) |
 
 ### MersennetOrders
 
@@ -3095,7 +3045,7 @@ $n$ = mempool/batch size, $k$ = txs per sender or parallel groups, $m$ = selecte
 | $\text{Equity} = \text{Collateral} + \sum_{p \in P} \text{UnrealizedPnL}(p)$ | Account equity ($P$ = positions) |
 | $\text{UnrealizedPnL}(p) = \text{size}(p) \cdot (\text{markPrice} - \text{entryPrice}(p))$ | Position PnL |
 | $entryPrice_{new} = (|size_{old}| \cdot ep_{old} + fill \cdot price) / (|size_{old}| + fill)$ | VWAP entry price |
-| $insuranceFund += fee \cdot contributionRate / 10{,}000$ | Insurance fund accumulation |
+| $insuranceFund \mathrel{+}= listingFees + liquidationFees / 2 + contributions$ | Insurance fund inflows (no trading fee on the testnet) |
 
 ### Frequent Batch Auctions *(v6.0)*
 
@@ -3132,6 +3082,8 @@ $n$ = mempool/batch size, $k$ = txs per sender or parallel groups, $m$ = selecte
 
 ## Appendix F: RPC Method Quick Reference
 
+Orders, cancels and collateral moves are signed transactions to the precompile `0x…0100`, sent with `eth_sendRawTransaction`. The mutation methods below are disabled on public nodes.
+
 **Mersennet Native Methods:**
 
 | Method | Description |
@@ -3140,7 +3092,7 @@ $n$ = mempool/batch size, $k$ = txs per sender or parallel groups, $m$ = selecte
 | `mersennet_blockNumber` | Returns latest block number |
 | `mersennet_getBalance` | Returns account balance |
 | `mersennet_getBlockByNumber` | Returns block by number |
-| `mersennet_sendTransaction` | Submits transaction |
+| `mersennet_sendTransaction` | Disabled on public nodes (returns `-32601`); use `eth_sendRawTransaction` |
 | `mersennet_getTransactionReceipt` | Returns receipt by hash |
 | `mersennet_getDomainEvents` | Returns filtered domain events |
 
@@ -3148,15 +3100,15 @@ $n$ = mempool/batch size, $k$ = txs per sender or parallel groups, $m$ = selecte
 
 | Method | Description |
 |--------|-------------|
-| `mersennet_orders_addMarket` | Creates new market |
-| `mersennet_orders_submitOrder` | Submits limit order (continuous CLOB) |
-| `mersennet_orders_cancelOrder` | Cancels order |
+| `mersennet_orders_addMarket` | Disabled (returns `-32601`); markets are listed with `createMarket` on the precompile |
+| `mersennet_orders_submitOrder` | Unsigned order: refused on public nodes (`-32604`); send a signed `placeOrder` transaction |
+| `mersennet_orders_cancelOrder` | Unsigned cancel: refused on public nodes (`-32604`); send a signed `cancelOrder` transaction |
 | `mersennet_orders_getOrderBook` | Returns order book |
 | `mersennet_orders_getOpenOrders` | Returns user's open orders |
-| `mersennet_orders_depositCollateral` | Deposits collateral |
-| `mersennet_orders_setMarginParams` | Sets market margin parameters |
+| `mersennet_orders_depositCollateral` | Unsigned deposit: refused on public nodes (`-32604`); send a signed `depositCollateral` transaction |
+| `mersennet_orders_setMarginParams` | Disabled (returns `-32601`) |
 | `mersennet_orders_isLiquidatable` | Checks if an account can be liquidated |
-| `mersennet_orders_liquidate` | Liquidates undercollateralized account |
+| `mersennet_orders_liquidate` | Disabled (returns `-32601`); call `liquidate(address)` on the precompile |
 
 Collateral withdrawal is performed via the CLOB precompile (`withdrawCollateral(uint256)` at `0x0100`), not a dedicated RPC method.
 
@@ -3176,7 +3128,7 @@ Collateral withdrawal is performed via the CLOB precompile (`withdrawCollateral(
 | `eth_getTransactionCount` | - | Returns account nonce |
 | `eth_call` | - | Simulates call (no state change) |
 | `eth_estimateGas` | - | Estimates gas for call |
-| `eth_sendRawTransaction` | `mersennet_sendTransaction` | Submits signed transaction |
+| `eth_sendRawTransaction` | - | Submits a signed transaction (the way to send) |
 | `net_version` | - | Returns network ID |
 | `web3_clientVersion` | - | Returns client version |
 

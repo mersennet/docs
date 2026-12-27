@@ -12,7 +12,7 @@ Mersennet exposes a JSON-RPC API compatible with the Ethereum JSON-RPC specifica
 | Testnet | `https://rpc.mersennet.com` | `wss://rpc.mersennet.com` |
 
 :::tip
-The public WebSocket endpoint `wss://rpc.mersennet.com` is enabled for `eth_subscribe` subscriptions (`newHeads`, `logs`, `newPendingTransactions`) and `mersennet_subscribe` topics (`MersennetOrdersTrades`, `MersennetOrdersBook`, `BatchAuctionResults`, `newShieldedRoot`, `newClearingPrice`, `newAuctionSettled`, `newStateProof`); send regular JSON-RPC calls over HTTPS (any other method over WebSocket returns `-32601`). A node you run yourself needs `ws.enabled = true` in its config.
+The public WebSocket endpoint `wss://rpc.mersennet.com` serves subscriptions only; send regular JSON-RPC calls over HTTPS (any other method over WebSocket returns `-32601`). Today it delivers three of them: `eth_subscribe` `newHeads` and `newPendingTransactions`, and `mersennet_subscribe` `MersennetOrdersTrades`. The other topics (`logs`, `MersennetOrdersBook`, `BatchAuctionResults`, `newShieldedRoot`, `newClearingPrice`, `newAuctionSettled`, `newStateProof`) are accepted but deliver nothing from the public endpoint: for logs, poll `eth_getLogs` (at most 2,000 blocks per call). A coming release delivers logs and real parent hashes. Details: [WebSocket subscriptions](/developers/rpc/methods/#websocket-subscriptions). A node you run yourself needs `ws.enabled = true` in its config.
 :::
 
 ## Authentication
@@ -78,13 +78,13 @@ See [RPC Methods Reference](/developers/rpc/methods/) for full details.
 | `mersennet_orders_*` | MersennetOrders trading methods (submitOrder, cancelOrder, depositCollateral, getOrderBook, getOpenOrders). Writes route through consensus and return `{accepted, txHash}` (unsigned write RPCs are disabled on public endpoints; submit signed precompile transactions instead). |
 | `mersennet_bridge_*` | Disabled (error `-32601`): the EVM ⇄ CLOB message queues are consensus state and change only through block execution. No external asset bridge is live. |
 | **Shielded / ZK** | Shielded transfers & orders, SP1 state proofs, and selective-disclosure reads; mutations return `-32605` until the privacy hard fork activates, reads such as `mersennet_getShieldedBalance` and `mersennet_getLatestStateProof` work now. See the [Shielded JSON-RPC reference](/developers/privacy/shielded-rpc/) |
-| **WebSocket** | `eth_subscribe` and `mersennet_subscribe` push notifications (new heads, trades, shielded roots, state proofs) |
+| **WebSocket** | `eth_subscribe` and `mersennet_subscribe` push notifications (on the public endpoint: new heads, transactions once they are in a block, and trades) |
 
 ### Notes on specific methods
 
 | Method | Notes |
 |--------|-------|
-| `eth_subscribe` / `eth_unsubscribe` | Available over **WebSocket connections only** (not HTTP); enabled on the public endpoint `wss://rpc.mersennet.com` for `newHeads`, `logs` and `newPendingTransactions` (plus `mersennet_subscribe` order-book topics). Filters (`eth_newFilter` + `eth_getFilterChanges`) are the HTTP polling equivalent. |
+| `eth_subscribe` / `eth_unsubscribe` | Available over **WebSocket connections only** (not HTTP). On the public endpoint `wss://rpc.mersennet.com`, `newHeads` and `newPendingTransactions` deliver (plus the `mersennet_subscribe` topic `MersennetOrdersTrades`); `logs` is accepted but delivers nothing there today, so poll `eth_getLogs` instead. Filters (`eth_newFilter` + `eth_getFilterChanges`) are the HTTP polling equivalent. |
 | `eth_maxPriorityFeePerGas` | Returns `0x0`: Mersennet uses an EIP-1559 base fee with no separate priority tip. |
 | `debug_*` / `trace_*` / `personal_*` | Not implemented. |
 
@@ -109,8 +109,9 @@ Errors follow the JSON-RPC error format:
   "jsonrpc": "2.0",
   "id": 1,
   "error": {
-    "code": -32000,
-    "message": "insufficient funds for transfer"
+    "code": -32005,
+    "message": "tx rejected: insufficient balance for gas + value",
+    "data": { "reason": "insufficient_balance" }
   }
 }
 ```
@@ -123,8 +124,9 @@ Common error codes:
 | -32600 | Invalid request |
 | -32601 | Method not found |
 | -32602 | Invalid params |
-| -32000 | Server error (e.g., insufficient funds, revert) |
-| -32005 | Rate limited (100 requests/s per IP) or transaction rejected |
+| 3 | Execution reverted (`eth_call` / `eth_estimateGas` of a call that reverts; the revert bytes are in `data`) |
+| -32000 | Server error (e.g., a call that halts: out of gas, invalid opcode) |
+| -32005 | Rate limited (100 requests/s per IP) or transaction rejected by the mempool (e.g., insufficient balance for gas + value, nonce too low; the reason is in `data`) |
 | -32604 | Unsigned mutation: the method needs a signed transaction |
 | -32605 | Method disabled until the privacy hard fork |
 

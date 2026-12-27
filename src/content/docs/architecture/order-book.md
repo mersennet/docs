@@ -5,7 +5,7 @@ description: "MersennetOrders, the native on-chain order book at precompile 0x01
 
 ![Abstract illustration of an order book: glowing bid and ask depth bars meeting at the spread](/img/orderbook.webp)
 
-MersennetOrders is Mersennet's **native on-chain central limit order book (CLOB)**, a key differentiator that enables atomic DeFi strategies impossible on traditional chains. It is accessible to smart contracts via an EVM precompile at address `0x0000000000000000000000000000000000000100`.
+MersennetOrders is Mersennet's **native on-chain central limit order book (CLOB)**, so a contract can trade and settle against the book atomically, in the same transaction. It is accessible to smart contracts via an EVM precompile at address `0x0000000000000000000000000000000000000100`.
 
 ## Overview
 
@@ -47,13 +47,13 @@ Every order book mutation is a **mined transaction**. It arrives as a wallet-sig
 
 1. **One book, everywhere**: the order book state is part of consensus state, byte-identical on every node.
 2. **Fills are on-chain events**: every match emits a `trade` domain event in the block, which the explorer, the trade indexer, and the `MersennetOrdersTrades` WebSocket topic all consume.
-3. **Collateral is real**: `depositCollateral` escrows native MRSN 1:1 at the precompile address inside the same journaled transaction; the CLOB ledger can never desync from token balances.
+3. **Collateral is real**: `depositCollateral` escrows native MRSN 1:1 at the precompile address inside the same journaled transaction; the CLOB ledger is designed to stay 1:1 with the escrowed MRSN, and it is monitored.
 
 The practical consequence for integrators: a transaction hash back from `eth_sendRawTransaction` means *accepted into the mempool*, not *executed*. The order rests or fills when its transaction mines (typically the next block, ~2s). Poll `getOpenOrders` or subscribe to the WebSocket feed rather than assuming synchronous execution.
 
 ## IMersennetOrders Interface
 
-The canonical Solidity interface is defined in `contracts/src/interfaces/IMersennetOrders.sol`. Smart contracts interact with the precompile by casting the precompile address:
+This page documents the full precompile ABI. The Solidity interface file in the contracts repository, `contracts/src/interfaces/IMersennetOrders.sol`, is a subset: it has 11 functions and lacks `placeOrderExt`, `createMarket`, `liquidate` and the token-collateral calls (declare those yourself from the selectors below). Smart contracts interact with the precompile by casting the precompile address:
 
 ```solidity
 import "../interfaces/IMersennetOrders.sol";
@@ -81,7 +81,7 @@ function placeOrder(
 |-----------|------|-------------|
 | `marketId` | `uint64` | Numeric market identifier (e.g. 1 = MRSN) |
 | `isBuy` | `bool` | `true` = buy, `false` = sell |
-| `price` | `uint256` | On-chain price = human price × the market's `priceScale` (100 on MRSN, SOL and ARB since block 1,569,600 → $0.01 ticks; 1 on BTC and ETH). Read it from `mersennet_orders_getMarkets` or use the SDKs' `toChainPrice` |
+| `price` | `uint256` | On-chain price = human price × the market's `priceScale` (100 on MRSN and SOL since block 1,569,600, a 0.01 USD price step; 10,000 on ARB since block 3,102,100, a 0.0001 USD step; 1 on BTC and ETH). Read it from `mersennet_orders_getMarkets` or use the SDKs' `toChainPrice` |
 | `size` | `uint256` | Whole units of the base asset (integer lots; `lotSize` 1 on every market) |
 | `tif` | `uint8` | Time-in-force: 0 = GTC, 1 = IOC, 2 = FOK |
 
@@ -203,11 +203,11 @@ function getBestBidAsk(uint64 marketId) external view returns (uint256 bestBid, 
 | `setAgent(address agent, uint64 expiresAtBlock)` | 30,000 | block 1,569,600 | Lets `agent` place and cancel orders **as** the caller until `expiresAtBlock` (0 = no expiry, otherwise ≤ current height + 3,900,000 blocks). Agents can never deposit or withdraw. |
 | `revokeAgent(address agent)` | 30,000 | block 1,569,600 | Ends the grant immediately. |
 | `agentOf(address agent) → (address owner, uint64 expiresAtBlock)` | 3,000 | block 1,569,600 | Zero owner means no grant. |
-| `liquidate(address account) → bool` | 150,000 | block 1,605,600 | Closes an account below maintenance margin at the book; 1% of the closed notional is split between the caller and the insurance fund. Returns `false` for a healthy account. |
+| `liquidate(address account) → bool` | 150,000 | block 1,605,600 | Closes an account below maintenance margin at the book; since block 3,102,100 the sweep fills only within 5% of the bounded mark price, and what is left stays open for the next call. 1% of the closed notional is split between the caller and the insurance fund. Returns `false` for a healthy account. |
 
 ### Price scale
 
-On-chain prices are `human price × priceScale`. Since block 1,569,600 MRSN, SOL and ARB carry `priceScale = 100` (a tick of $0.01); BTC and ETH stay at 1. Read the scale from `mersennet_orders_getMarkets` (or the `markets` array of `mersennet_orders_getProtocol`) and never assume integer prices: the SDKs expose `toChainPrice` / `toHumanPrice` for the conversion. Sizes are unchanged: integer lots.
+On-chain prices are `human price × priceScale`. Since block 1,569,600 MRSN and SOL carry `priceScale = 100` (a price step of 0.01 USD); ARB carried 100 from that block and carries 10,000 since block 3,102,100 (a step of 0.0001 USD); BTC and ETH stay at 1. Read the scale from `mersennet_orders_getMarkets` (or the `markets` array of `mersennet_orders_getProtocol`) and never assume integer prices: the SDKs expose `toChainPrice` / `toHumanPrice` for the conversion. Sizes are unchanged: integer lots.
 
 ## Function Selectors
 
@@ -291,9 +291,9 @@ Price-time priority:
 ## Collateral and Risk
 
 - MersennetOrders supports **margin trading**: no margin is enforced before block 1,605,600; from it, 10% initial margin (10× maximum leverage) and 5% maintenance margin
-- **Liquidations**: any keeper can call `liquidate(address)` on an account below maintenance margin (from block 1,605,600); it closes the position at the book and takes a 1% fee split between the keeper and the insurance fund. `isLiquidatable(address)` is the view
+- **Liquidations**: any keeper can call `liquidate(address)` on an account below maintenance margin (from block 1,605,600); it closes the position at the book and takes a 1% fee split between the keeper and the insurance fund. Since block 3,102,100 the sweep fills only within 5% of the bounded mark price; what is left stays open for the next call. `isLiquidatable(address)` is the view
 - Smart contracts can call liquidation logic atomically with other operations
-- Collateral is global (not per-market). Native MRSN is the primary collateral; whitelisted ERC-20 tokens can also be posted via `depositTokenCollateral` and count toward margin at a configured weight. On the testnet the only registered token, test USDC, counted at 90% until block 2,670,700 (16 Oct 2026) and at 0 since: it is free to mint. Deposits of a zero-weight token are refused; withdrawals stay open
+- Collateral is global (not per-market). Native MRSN is the only collateral that counts toward margin today; the precompile also accepts whitelisted ERC-20 tokens via `depositTokenCollateral`, counted at a configured weight. On the testnet the only registered token, test USDC, counted at 90% until block 2,670,700 (16 Oct 2026) and at 0 since: it is free to mint. Deposits of a zero-weight token are refused; withdrawals stay open
 
 ## Summary
 
@@ -303,6 +303,6 @@ Price-time priority:
 | **Atomic composability** | Vault, order, fill in one transaction |
 | **Native matching** | O(log n) order book ops, no gas-heavy Solidity loops |
 | **Shared state** | EVM and CLOB see the same balances and positions |
-| **Full trading lifecycle** | Orders (incl. post-only/GTD), permissionless market listing, multi-collateral margin, all via standard Solidity calls |
+| **Full trading lifecycle** | Orders (incl. post-only/GTD), permissionless market listing, MRSN-collateral margin, all via standard Solidity calls |
 
-Few chains offer atomic EVM + order-book interaction in a single transaction. Mersennet enables institutional-grade DeFi strategies (vaults, arbitrage, market making) that are infeasible elsewhere.
+Few chains offer atomic EVM + order-book interaction in a single transaction. Vaults, arbitrage and market-making contracts can quote, fill and settle in one transaction.

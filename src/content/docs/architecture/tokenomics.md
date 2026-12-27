@@ -1,9 +1,9 @@
 ---
 title: "Token Economics"
-description: "MRSN token economics: the 2^89 − 1 wei supply cap, allocation, halving block rewards, validator rewards and the transaction fee split."
+description: "MRSN token economics: the 2^89 − 1 wei supply cap, halving block rewards, validator rewards and the transaction fee split."
 ---
 
-This document provides complete tokenomics documentation for Mersennet (MRSN), including supply, allocation, emission schedule, and validator reward distribution.
+This document provides tokenomics documentation for Mersennet (MRSN), including supply, emission schedule, validator reward distribution and transaction fees.
 
 ## Overview
 
@@ -29,35 +29,19 @@ These are the protocol's constants, defined in the node source (`config.rs`) and
 
 The **supply cap** and the **amount actually emitted** are deliberately different:
 
-- The **cap (2⁸⁹ − 1 ≈ 618.97M MRSN)** is a hard protocol ceiling enforced on every block. `total_minted` can never exceed it. It is an *upper bound*, not a target circulating supply.
-- **Block-reward emission** follows the halving schedule below and converges to **≈ 154.72M MRSN**, well under the cap. The headroom between emission and the cap absorbs genesis allocations and leaves a permanent safety margin, so the cap is never reached in practice.
+- The **cap (2⁸⁹ − 1 ≈ 618.97M MRSN)** is the design limit of the supply. It is an *upper bound*, not a target circulating supply.
+- **Block-reward emission** follows the halving schedule below and converges to **≈ 154.72M MRSN**, well under the cap.
 
 ## Allocation
 
-MRSN enters circulation two ways: **minted** block rewards (over time) and **genesis** allocations (pre-mined at launch).
+MRSN enters circulation two ways: **minted** block rewards (over time) and **genesis** allocations (at genesis).
 
-| Source | Mechanism | Amount |
-|--------|-----------|--------|
-| **Block Rewards** | Minted per block on the halving schedule | ≈ 154.72M MRSN over the full schedule (none pre-minted) |
-| **Ecosystem & Grants** | Genesis allocation, 5-year linear from TGE | Set at genesis |
-| **Foundation Reserve** | Genesis allocation, 1-year cliff + 4-year linear | Set at genesis |
-| **Team & Core Contributors** | Genesis allocation, 1-year cliff + 3-year linear | Set at genesis |
-| **Sales (Private + Public)** | Genesis allocation, 6-month cliff + 18-month linear | Set at genesis |
-
-:::note
-Absolute genesis allocation amounts (and their split across the pre-mine categories) are finalized by the Foundation at genesis. They are bounded by (but no longer derived from) the supply cap, since the cap is a ceiling rather than the target circulating supply. The protocol-enforced facts (cap, block reward, halving) are fixed and stated precisely throughout this page.
-:::
+- **Block rewards**: minted per block on the halving schedule, ≈ 154.72M MRSN over the full schedule (none pre-minted).
+- **Genesis allocations**: genesis allocations and vesting are published after review.
 
 ### Block Rewards
 
 Validator rewards are **minted on every block** according to the halving schedule; none are pre-minted. Distribution is proportional to validator stake (see [Reward Distribution](#reward-distribution)).
-
-### Genesis allocations
-
-- **Ecosystem & Grants**: developer grants, DApp incentives, hackathons, bridge integrations, and strategic partnerships. Governance-controlled, 5-year linear vesting.
-- **Foundation Reserve**: protocol development, security audits, infrastructure, legal, and operations. 1-year cliff + 4-year linear vesting.
-- **Team & Core Contributors**: 1-year cliff, then monthly linear unlock over 3 years.
-- **Sales**: private and public sale allocation. 6-month cliff + 18-month linear vesting.
 
 ## Emission Schedule
 
@@ -138,26 +122,26 @@ In era 0 (block reward ≈ 2.3058 MRSN):
 | D | 500,000 | 5% | ≈ 0.1153 |
 | **Total** | **10,000,000** | **100%** | **≈ 2.3058** |
 
-### Supply Cap Enforcement
+### Supply cap in the reward rule
 
-Before distributing any reward, the system checks:
+The reward rule is written against the cap:
 
 ```
 remaining_supply = max_supply - total_minted
 effective_reward = min(scheduled_reward, remaining_supply)
 ```
 
-Individual validator rewards are calculated from `effective_reward`. This guarantees `total_minted` never exceeds **2⁸⁹ − 1 wei (≈ 618.97M MRSN)**. In practice the halving schedule converges to ≈ 154.72M MRSN, so the clamp is a hard backstop rather than an active limit.
+Individual validator rewards are calculated from `effective_reward`. The cap of **2⁸⁹ − 1 wei (≈ 618.97M MRSN)** is the design limit; the halving schedule converges to ≈ 154.72M MRSN, far below it.
 
 ### Rounding and Burns
 
-Due to integer division with 18-decimal precision, the sum of individual rewards may be slightly less than the effective reward. The difference is **implicitly burned**, typically negligible (0-2 wei per block) but it keeps `total_minted` strictly within the cap.
+Due to integer division with 18-decimal precision, the sum of individual rewards may be slightly less than the effective reward. The difference is **implicitly burned** (never minted): up to one wei per active validator per block.
 
 ## Transaction Fees
 
-Mersennet runs an EIP-1559-style base fee: every block's base fee moves with the gas the previous block used (target half the block limit, at most ±12.5% per block) and every transaction must pay at least the base fee of the block that includes it. There is no priority tip today; `eth_gasPrice` returns the current base fee and wallets, the SDKs and the bots use it as is.
+Mersennet runs an EIP-1559-style base fee: every block's base fee moves with the gas the previous block used (target half the block limit, at most ±12.5% per block) and every transaction must pay at least the base fee of the block that includes it. `eth_gasPrice` returns the current base fee and `eth_maxPriorityFeePerGas` returns 0. What a user pays depends on the `maxFeePerGas` the wallet sets: a type-2 (EIP-1559) transaction is charged its `maxFeePerGas` for every unit of gas it uses, and the part above the base fee is not paid to the proposer. The SDKs and the bots use `eth_gasPrice` as is.
 
-### Floor and split: from block 1,969,200 (Tue 29 Sep 2026, afternoon to evening UTC; live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades))
+### Floor and split: since block 1,969,200 (passed Tue 29 Sep 2026)
 
 Until this switch the base fee could fall to **1 wei**, which made transactions effectively free: in September one account put about 530,000 reverting orders a day on the chain at no cost. From the switch:
 
@@ -169,7 +153,7 @@ Until this switch the base fee could fall to **1 wei**, which made transactions 
 | **Block proposer** | 25% → the proposer's reward recipient (its operator wallet) |
 | **Burned** | 25% (before the switch: 100%) |
 
-What it costs: a simple transfer (21,000 gas) is 0.000021 MRSN; an order on the book (~70,000 gas) about 0.00007 MRSN. Flooding the chain the way the September incident did would cost 24-160 MRSN a day instead of nothing. The live cost of common actions, in MRSN and dollars, is under [Network fees](/getting-started/network-info/#network-fees).
+What it costs at the 1 gwei floor, with a `maxFeePerGas` equal to the base fee: a simple transfer (21,000 gas) is 0.000021 MRSN; an order on the book (~70,000 gas) about 0.00007 MRSN. A wallet that sets a higher `maxFeePerGas` pays more. Flooding the chain the way the September incident did would cost 24-160 MRSN a day instead of nothing. The live cost of common actions, in MRSN and dollars, is under [Network fees](/getting-started/network-info/#network-fees).
 
 The split is applied identically by the producing validator and every importing node right after block rewards, so it is part of the state root. The parameters live in the node configuration (`engine.fee_floor_height`, `min_base_fee_wei`, `fee_treasury_bps`, `fee_proposer_bps`, `fee_treasury_address`) and are exposed by `mersennet_orders_getProtocol` under `fees`; the [upgrades page](https://explorer.mersennet.com/upgrades) tracks the activation.
 
@@ -177,11 +161,11 @@ The split is applied identically by the producing validator and every importing 
 
 | Topic | Summary |
 |-------|---------|
-| **Supply cap** | 2⁸⁹ − 1 wei ≈ 618.97M MRSN (hard ceiling, Mersenne prime) |
+| **Supply cap** | 2⁸⁹ − 1 wei ≈ 618.97M MRSN (design limit, Mersenne prime) |
 | **Transaction fees** | Base fee ≥ 1 gwei from block 1,969,200; 50% treasury / 25% proposer / 25% burned |
 | **Block reward** | 2⁶¹ − 1 wei ≈ 2.3 MRSN/block initially (Mersenne prime), minted per block |
 | **Halving** | Every 33,550,336 blocks (5th perfect number, ~2.1 years at ~2 s blocks) |
 | **Total emission** | ≈ 154.72M MRSN (converges well below the cap) |
 | **99% emission** | ~year 15 |
 | **Distribution** | Proportional to validator stake |
-| **Genesis allocations** | Ecosystem, Foundation, Team, Sales (amounts finalized at genesis) |
+| **Genesis allocations** | Published after review |

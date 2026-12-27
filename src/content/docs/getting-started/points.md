@@ -20,6 +20,8 @@ Points have **no monetary value** and promise no token, allocation or airdrop; s
 
 Trading points have a **daily cap**: a wallet's volume counts up to 100,000 USD per UTC day (so at most 100,000 trading points a day), and the count starts again at 00:00 UTC. Volume above the cap still counts for the weekly sprint, which ranks by the week's full volume. Maker and taker volume count the same.
 
+**Which markets count:** the markets listed in the terminal (MRSN, BTC, ETH, SOL and ARB). Anyone can create a market on the chain, and from block **5,254,200** (about midnight UTC at the start of Fri 18 Dec 2026) trades in such a market earn no trading or referral points and do not count for the weekly sprint. Points earned before that block stay.
+
 Your total is the sum of all sources. Node verification is automatic within about ten minutes of your node running with an operator address; see [Run a Node](/validators/run-a-node/). Referral codes are on the terminal's [Referrals page](https://trade.mersennet.com/referrals).
 
 ## Tiers

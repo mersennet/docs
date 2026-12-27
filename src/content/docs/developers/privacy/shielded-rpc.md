@@ -94,6 +94,8 @@ Subscribe via `eth_subscribe` (Ethereum-style) or `mersennet_subscribe` (Mersenn
 
 **Ethereum-style:** `newHeads`, `newPendingTransactions`, `logs { address?, topics? }`.
 
+On the public endpoint `wss://rpc.mersennet.com` today only `newHeads`, `newPendingTransactions` and `MersennetOrdersTrades` deliver; the other subscriptions below are accepted but deliver nothing there (a node that produces blocks sends them). Poll `eth_getLogs` (at most 2,000 blocks per call) and `mersennet_getShieldedRoot` instead.
+
 **Mersennet-specific:**
 
 | Subscription | Params | Payload |
@@ -121,7 +123,7 @@ wscat -c wss://rpc.mersennet.com
 | `-32600` | Invalid request |
 | `-32601` | Method not found |
 | `-32602` | Invalid params |
-| `-32603` | Internal error |
+| `-32000` | Internal error |
 | `-32604` | Forbidden: grant missing, expired, revoked, or out of scope; also returned for an unsigned `mersennet_orders_*` mutation on a node with `allow_unsigned_orders_rpc = false` |
 | `-32605` | **Shielded methods are disabled until the privacy hard fork activates** |
 | `-32000` | Execution error: carries a descriptive message (e.g. proof rejected, stale anchor root, double-spent nullifier, liquidator not registered / bond below minimum) |

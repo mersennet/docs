@@ -50,7 +50,7 @@ await window.ethereum.request({
 
 - Show the fee from `eth_estimateGas` and the base fee. Hide the tip field, or set it to 0.
 - Mark the network as a testnet and do not show a fiat value for MRSN.
-- Calls to `0x0000000000000000000000000000000000000100` (order book) and `0x0000000000000000000000000000000000000400` (staking) are native precompiles. A refused call reverts with a readable reason your wallet can show.
+- Calls to `0x0000000000000000000000000000000000000100` (order book) and `0x0000000000000000000000000000000000000400` (staking) are native precompiles. A refused call reverts with a readable reason your wallet can show, except a refused `withdrawCollateral`, `withdrawTokenCollateral` or `liquidate`: those succeed and return `false`, and nothing moves ([details](/developers/rpc/errors/#order-book-mersennet_orders_)).
 - For batched balance reads use Multicall3, listed in [Deployed Contracts](/resources/contracts/).
 
 ## Custody, payments and exchanges
@@ -104,7 +104,7 @@ Orders, cancels, deposits and withdrawals are signed transactions to the order b
 
 1. Claim test MRSN from the faucet and deposit part of it as collateral.
 2. Follow [Trade via SDK](/developers/tutorials/trade-via-sdk/) for a full round trip in TypeScript, Python or Go.
-3. Subscribe to trades and the book over WebSocket with `mersennet_subscribe` ([topics](/developers/rpc/overview/#endpoints)).
+3. Subscribe to trades over WebSocket with `mersennet_subscribe` `MersennetOrdersTrades` ([topics](/developers/rpc/overview/#endpoints)). The public endpoint does not push book updates: poll `mersennet_orders_getOrderBook`, or use the `orderbook:<id>` channel of the trade feed at `wss://trade.mersennet.com/ws`.
 
 Read prices with the market's `priceScale` (`GET /api/v1/markets`): an on-chain price is the human price times that number. A separate trading key can place and cancel orders for your account without being able to withdraw ([agent delegation](/architecture/order-book/)).
 
@@ -112,7 +112,7 @@ Read prices with the market's `priceScale` (`GET /api/v1/markets`): an on-chain 
 
 - **Contracts:** Hardhat and Foundry work as they are: [Hardhat](/developers/quick-start/hardhat/), [Foundry](/developers/quick-start/foundry/).
 - **SDKs:** [JavaScript](/developers/sdks/javascript/), [Python](/developers/sdks/python/) and [Go](/developers/sdks/go/).
-- **Indexers:** follow `newHeads` over WebSocket and treat blocks above `finalized` as replaceable.
+- **Indexers:** read blocks with `eth_getBlockByNumber` (a `newHeads` subscription is a good signal that one arrived, but its `parentHash` is not the parent's real hash, so it cannot detect a replaced block; a coming release fixes this) and treat blocks above `finalized` as replaceable.
 - **Your own node:** one command on a Linux server, x86-64 or ARM64: [Run a Node](/validators/run-a-node/).
 
 ## Before you ship

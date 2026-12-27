@@ -85,7 +85,7 @@ curl -X POST https://rpc.mersennet.com \
 pip install mersennet-sdk
 ```
 
-Published on PyPI as [`mersennet-sdk`](https://pypi.org/project/mersennet-sdk/) from the [mersennet/sdk-python](https://github.com/mersennet/sdk-python) releases (MIT) through PyPI trusted publishing: every upload comes from the tagged source in GitHub Actions, no upload token exists. Current version: 0.1.1. Import name: `mersennet`.
+Published on PyPI as [`mersennet-sdk`](https://pypi.org/project/mersennet-sdk/) from the [mersennet/sdk-python](https://github.com/mersennet/sdk-python) releases (MIT) through PyPI trusted publishing: every upload comes from the tagged source in GitHub Actions, no upload token exists. Current version: 0.1.2. Import name: `mersennet`.
 
 From a checkout:
 
@@ -356,7 +356,8 @@ def on_trade(trade):
 
 trade_sub_id = subscriber.subscribe_trades(1, on_trade)
 
-# Subscribe to logs
+# Subscribe to logs (accepted, but the public endpoint delivers no logs today;
+# poll eth_getLogs instead, at most 2,000 blocks per call)
 def on_log(log):
     print("Log:", log)
 
@@ -368,7 +369,7 @@ subscriber.disconnect()
 ```
 
 :::tip
-The public WebSocket endpoint `wss://rpc.mersennet.com` supports `eth_subscribe` (`newHeads`, `newPendingTransactions`, `logs`) and `mersennet_subscribe` (`MersennetOrdersTrades`, `newShieldedRoot`, `newStateProof`, …); every other JSON-RPC call must go over HTTPS. A node you run yourself needs `ws.enabled = true`.
+The public WebSocket endpoint `wss://rpc.mersennet.com` serves subscriptions only; every other JSON-RPC call must go over HTTPS. Today it delivers `newHeads` (`subscribe_blocks`), `newPendingTransactions` and `MersennetOrdersTrades` (`subscribe_trades`). The other topics (`logs`, `MersennetOrdersBook`, `newShieldedRoot`, `newStateProof`, …) are accepted but deliver nothing from the public endpoint: poll `eth_getLogs` for logs (at most 2,000 blocks per call). A coming release delivers logs and real parent hashes (the `parentHash` in `newHeads` notifications is not the parent's real hash). A node you run yourself needs `ws.enabled = true`.
 :::
 
 ## Error Handling
