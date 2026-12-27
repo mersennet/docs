@@ -6187,7 +6187,7 @@ The trade API mirrors the state for dashboards: `GET https://trade.mersennet.com
 - **Withdrawals can be delayed.** Collateral backing open positions cannot be pulled; the reserve covers normal withdrawals, a large one may need a retry.
 - **Testnet guard rails.** The manager can pause deposits, set a deposit cap, change the minimum deposit, change or revoke the agent, cancel orders and flatten positions in an emergency. Manager transfer is two-step (`transferManager` then `acceptManager`).
 
-The contract source is `contracts/src/orders/MakerVault.sol` in the node repository (Business Source License 1.1, publishing shortly); the deployed bytecode is verifiable on the explorer.
+The contract source (MIT licence) is kept in a separate repository that is not public yet and will be published; until then the vault is not verified on the explorer, and the interface above is what you need to read it.
 
 
 ---
@@ -6208,12 +6208,12 @@ Mersennet Trade is live at **[https://trade.mersennet.com](https://trade.mersenn
 | **Type** | Perpetual futures on a native on-chain order book |
 | **Order Engine** | MersennetOrders native precompile (`0x…0100`) |
 | **Order Types** | Limit and Market (GTC/IOC/FOK, post-only, on-chain good-till-date expiry) placed directly on the precompile. **Stop, Stop-limit, Trailing stop, TWAP** are armed in your browser and executed as wallet-signed orders when they trigger, silently with one-click trading, otherwise with a wallet popup at trigger time; they fire while a Mersennet Trade tab is open. **Scale** places a ladder of limit orders at once; **Chase** re-pegs a post-only order to the top of the book (needs one-click). |
-| **Ticks** | BTC trades on \$10 and ETH on \$1 integer ticks; since block 1,569,600 MRSN, SOL and ARB trade on **\$0.01 ticks** (`priceScale` 100 on chain; the terminal shows human prices everywhere). |
+| **Ticks** | BTC trades on \$10 and ETH on \$1 integer ticks; MRSN and SOL trade on **\$0.01 ticks** since block 1,569,600 (`priceScale` 100 on chain) and ARB on **\$0.0001 ticks** since block 3,102,100 (`priceScale` 10,000); the terminal shows human prices everywhere. |
 | **One-click trading** | An **agent key** kept in your browser, granted on-chain by your wallet (`setAgent` on the precompile, ~7 days, two confirmations to set up: the grant and 0.5 MRSN of gas, about 7,000 orders at the 1 gwei floor). It signs orders, TP/SL and conditional orders without popups; orders, positions and collateral stay on your main wallet; the key can never withdraw. Leftover gas is never lost: it stays in the key, **Revoke** (Settings) sweeps it back to your wallet, and enabling again after the 7-day permission lapses reuses the same key and balance. Live since block 1,569,600 (Sat 19 Sep 2026, 19:23 UTC). |
 | **Fees** | The testnet charges **no trading fee** |
 | **Funding** | None: longs and shorts pay each other nothing on this testnet |
 | **Index price** | The market bar shows each asset's outside market price next to ours. It is for display only: margin and liquidations use the on-chain mark |
-| **Collateral** | Native MRSN plus registered tokens (MockUSDC, the test USDC, at 90% weight), fully escrowed on-chain by the precompile. From block 1,605,600 one collateral unit is **one MRSN**, realized PnL is **settled into collateral at every fill** (a closed trade's profit is withdrawable; a loss beyond your collateral is booked as protocol bad debt), initial margin is **10%** (10× max leverage), **maintenance margin 5%** with **keeper liquidations** (anyone may call `liquidate(address)` on the precompile; an account below maintenance is closed on the book, a 1% fee on the closed notional is split between the keeper and the insurance fund, and the fund covers losses the collateral could not; the network runs a default keeper), and **self-trade prevention** cancels your own resting order instead of filling it. A position can always be *reduced*, however deep under water. Before that height collateral units were wei and PnL was tracked but not settled; balances are divided by 10¹⁸ once at the switch, so a deposit of 100 MRSN made before it is still 100 MRSN after (the terminal, API and SDKs convert for the current era), and a position whose equity is below 5% of its notional in the switch block is closed by the keeper. **Testnet unit convention:** margin and PnL are computed in the markets' quote units, and one MRSN of collateral counts as one quote unit (MockUSDC counts 1:1 at 90% weight): there is no MRSN/USD conversion in the margin engine yet, so leverage and PnL read as if MRSN were the quote currency. |
+| **Collateral** | Native MRSN, fully escrowed on-chain by the precompile. MRSN is the only collateral that counts toward margin: the test USDC (MockUSDC) counts 0 since block 2,670,700 and new deposits of it are refused (USDC already deposited can be withdrawn any time). From block 1,605,600 one collateral unit is **one MRSN**, realized PnL is **settled into collateral at every fill** (a closed trade's profit is withdrawable; a loss beyond your collateral is booked as protocol bad debt), initial margin is **10%** (10× max leverage), **maintenance margin 5%** with **keeper liquidations** (anyone may call `liquidate(address)` on the precompile; an account below maintenance is closed on the book, a 1% fee on the closed notional is split between the keeper and the insurance fund, and the fund covers losses the collateral could not; the network runs a default keeper), and **self-trade prevention** cancels your own resting order instead of filling it. A position can always be *reduced*, however deep under water. Before that height collateral units were wei and PnL was tracked but not settled; balances are divided by 10¹⁸ once at the switch, so a deposit of 100 MRSN made before it is still 100 MRSN after (the terminal, API and SDKs convert for the current era), and a position whose equity is below 5% of its notional in the switch block is closed by the keeper. **Testnet unit convention:** margin and PnL are computed in the markets' quote units, and one MRSN of collateral counts as one quote unit: there is no MRSN/USD conversion in the margin engine yet, so leverage and PnL read as if MRSN were the quote currency. |
 | **Chain** | Mersennet Testnet (Chain ID 131071) |
 | **Wallet** | MetaMask, Rabby or any EVM-compatible wallet, or WalletConnect. Every order is a wallet-signed transaction; one-click trading replaces the popups with an agent key (above) |
 
@@ -6416,7 +6416,7 @@ Testnet participation is tracked on the [Points page](https://trade.mersennet.co
 - Other programs: 500 points a day for running a verified node, referrals (10% of a referee's trading points), and 0.1 LP point per MRSN per day in the [maker vault](/ecosystem/maker-vault/). All rates, tiers and the bug bounty: [Points: Season 1](/getting-started/points/).
 
 :::note[Units on testnet]
-Prices are quoted in USD; balances, PnL and equity are shown in MRSN. In the margin engine one MRSN of collateral counts as one dollar of margin (there is no MRSN/USD conversion on the testnet yet), so leverage and PnL read as if MRSN were the quote currency. MockUSDC (the test USDC) is also accepted as collateral at 90% weight.
+Prices are quoted in USD; balances, PnL and equity are shown in MRSN. In the margin engine one MRSN of collateral counts as one dollar of margin (there is no MRSN/USD conversion on the testnet yet), so leverage and PnL read as if MRSN were the quote currency. MRSN is the only collateral that counts: the test USDC (MockUSDC) counts 0 since block 2,670,700.
 :::
 
 :::note[Protocol upgrades]
@@ -6481,7 +6481,7 @@ console.log('Confirmed!');
 Prefer the official SDKs or raw JSON-RPC? The same transfer in TypeScript (`@mersennet/sdk`), Python (`mersennet-sdk`), Go, and curl:
 
 :::note[SDK availability]
-The Mersennet SDKs are public on GitHub: [sdk-ts](https://github.com/mersennet/sdk-ts), [sdk-python](https://github.com/mersennet/sdk-python), [sdk-go](https://github.com/mersennet/sdk-go) (MIT). They are not on npm/PyPI yet; install the v0.1.0 release from GitHub: `npm install github:mersennet/sdk-ts#semver:^0.1`, `pip install "git+https://github.com/mersennet/sdk-python.git@v0.1.1"`, `go get github.com/mersennet/sdk-go@latest`. Everything below also works with ethers.js/viem or raw JSON-RPC.
+The Mersennet SDKs are published (MIT): `npm install @mersennet/sdk` (TypeScript, 0.1.3 on npm), `pip install mersennet-sdk` (Python, 0.1.2 on PyPI) and `go get github.com/mersennet/sdk-go@v0.1.1` (Go). Source on GitHub: [sdk-ts](https://github.com/mersennet/sdk-ts), [sdk-python](https://github.com/mersennet/sdk-python), [sdk-go](https://github.com/mersennet/sdk-go). Everything below also works with ethers.js/viem or raw JSON-RPC.
 :::
 
 <Tabs syncKey="lang">
@@ -6648,14 +6648,14 @@ Use the following configuration to connect to Mersennet testnet.
 | **Block Time** | ~2 seconds |
 
 :::tip
-The public WebSocket endpoint `wss://rpc.mersennet.com` is enabled for `eth_subscribe` subscriptions (`newHeads`, `logs`, `newPendingTransactions`); send regular JSON-RPC calls over HTTPS. Nodes you run yourself serve WebSocket subscriptions on port 8546.
+The public WebSocket endpoint `wss://rpc.mersennet.com` is enabled for `eth_subscribe` subscriptions (`newHeads`, `logs`, `newPendingTransactions`); send regular JSON-RPC calls over HTTPS. On a node you install yourself WebSocket is off by default: set `ws.enabled` to `true` in its config and it listens on `127.0.0.1:8546` (localhost only).
 :::
 
 ## Network fees
 
 import NetworkFees from '../../../components/NetworkFees.astro';
 
-Every transaction pays the base fee in MRSN: at least 1 gwei (0.000000001 MRSN) per unit of gas, rising when blocks fill up. There is no tip. What common actions cost right now:
+Every transaction pays the base fee in MRSN: at least 1 gwei (0.000000001 MRSN) per unit of gas, rising when blocks fill up. Send no tip: `eth_maxPriorityFeePerGas` returns 0, and a tip above the base fee is still charged but does not go to the block proposer. What common actions cost right now:
 
 <NetworkFees />
 
@@ -6677,7 +6677,7 @@ must share) ships in the [release bundle](https://mersennet.com/downloads/)
 alongside the node binary and installer, so no source access is required. See
 [Run a Node](/validators/run-a-node/) for the full guide.
 
-**Validator set**: open since block 1,348,200; 1,000 MRSN minimum self-stake, top 12 by stake active (50 from block 2,127,600, Sat 3 Oct 2026), hourly epochs; register on the [staking page](https://trade.mersennet.com/staking) or via the staking precompile ([Become a Validator](/validators/become-a-validator/)). Node runners earn 500 points a day once their node is verified ([Run a Node](/validators/run-a-node/#get-recognised-verified-node-runner)).
+**Validator set**: open since block 1,348,200; 1,000 MRSN minimum self-stake, up to 50 validators active, ranked by stake (the limit was 12 until block 2,127,600, Sat 3 Oct 2026), hourly epochs; register on the [staking page](https://trade.mersennet.com/staking) or via the staking precompile ([Become a Validator](/validators/become-a-validator/)). Node runners earn 500 points a day once their node is verified ([Run a Node](/validators/run-a-node/#get-recognised-verified-node-runner)).
 
 ## Protocol upgrades
 
@@ -6686,12 +6686,16 @@ Consensus rules change at announced block heights ("switches" in the node config
 | Height | When (UTC) | What changes | Minimum release |
 |---|---|---|---|
 | 1,440,000 | Wed 2026-09-16 15:45 UTC (active) | Block rewards credited to the operator wallet; compact (base64) gossip encoding | `9e3a508` (15 Sep 2026) |
-| 1,569,600 | Sat 2026-09-19 19:23 UTC (active) | **Benching**: 3 missed leader slots → out of the leader rotation until the epoch boundary. **Escalating jail**: consecutive jails last 1, 2, 4, 8, 16, 24 epochs. **Agent delegation** on the CLOB precompile (`setAgent` / `revokeAgent`; one-click trading in the terminal). **Finer ticks**: MRSN, SOL and ARB switch to `priceScale` 100: on-chain prices become human × 100 and the markets trade on $0.01 ticks; books, positions and last prices are rescaled in place | `f67d812` (18 Sep 2026; the 17 Sep 2026 build also carries it) |
-| 1,605,600 | Sun 2026-09-20 ~16:30 (live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades)) | **Settlement**: one collateral unit = one MRSN (existing balances ÷10¹⁸ once), realized PnL settles into collateral at every fill, 10% initial / 5% maintenance margin with keeper liquidations (`liquidate(address)`, 1% fee split keeper/insurance fund), self-trade prevention. **Contracts act as themselves on the CLOB and staking precompiles**: the precompiles authorise on the call frame's `msg.sender` instead of the transaction origin. A contract that calls `depositCollateral` / `placeOrder` / `setAgent` now owns its own account (the maker vault depends on this, and its deposits open at this height), and a contract can no longer act on the account of the user calling it. Direct transactions are unchanged | `f67d812` (18 Sep 2026): `settlement_height`, `frame_caller_height` |
+| 1,569,600 | Sat 2026-09-19 19:23 UTC (active) | **Benching**: at least 3 missed leader slots, and at least a tenth as many misses as slots the validator proposed in the epoch → out of the leader rotation until the epoch boundary. **Escalating jail**: consecutive jails last 1, 2, 4, 8, 16, 24 epochs. **Agent delegation** on the CLOB precompile (`setAgent` / `revokeAgent`; one-click trading in the terminal). **Finer ticks**: MRSN, SOL and ARB switch to `priceScale` 100: on-chain prices become human × 100 and the markets trade on $0.01 ticks; books, positions and last prices are rescaled in place | `f67d812` (18 Sep 2026; the 17 Sep 2026 build also carries it) |
+| 1,605,600 | Sun 2026-09-20 16:29 UTC (active) | **Settlement**: one collateral unit = one MRSN (existing balances ÷10¹⁸ once), realized PnL settles into collateral at every fill, 10% initial / 5% maintenance margin with keeper liquidations (`liquidate(address)`, 1% fee split keeper/insurance fund), self-trade prevention. **Contracts act as themselves on the CLOB and staking precompiles**: the precompiles authorise on the call frame's `msg.sender` instead of the transaction origin. A contract that calls `depositCollateral` / `placeOrder` / `setAgent` now owns its own account (the maker vault depends on this, and its deposits open at this height), and a contract can no longer act on the account of the user calling it. Direct transactions are unchanged | `f67d812` (18 Sep 2026): `settlement_height`, `frame_caller_height` |
 | 1,969,200 | Tue 2026-09-29 16:40 UTC (active) | **Refused order-book and staking calls revert with their reason** (`Error(string)`, shown by wallets and the terminal) and charge ~20k gas instead of the whole gas limit. **Fee floor and split**: the base fee never falls below 1 gwei (it still rises with usage); of the base fee each block collects, 50% goes to the protocol treasury (`0xacAC…7777`), 25% to the block proposer and 25% is burned. A transaction priced under the floor is refused ([how fees work](/architecture/tokenomics/#transaction-fees)) | `9be4f83` (26 Sep 2026): `revert_reasons_height`, `fee_floor_height` |
-| 2,127,600 | Sat 2026-10-03 ~16:00 UTC (active) | **Up to 50 validators**: the active set grows from 12 to 50 at this epoch boundary; still ranked by self-stake + delegations if more register | 30 Sep 2026 release: `max_validators_height` |
+| 2,127,600 | Sat 2026-10-03 14:39 UTC (active) | **Up to 50 validators**: the active set grows from 12 to 50 at this epoch boundary; still ranked by self-stake + delegations if more register | 30 Sep 2026 release: `max_validators_height` |
+| 2,324,700 | Thu 2026-10-08 09:30 UTC (active) | **MRSN/USD repair** (one time): every node cancels the MRSN/USD orders outside \$34.50-\$345, re-enters the positions opened on the broken book at \$115 and resets the mark to \$115 | `fedfe99` (7 Oct 2026) |
+| 2,623,500 | Thu 2026-10-15 08:43 UTC (active) | **Security fork**: every node checks the signature on every transaction in a block and that the block's hash matches its contents; a resting order whose owner cannot cover the fill is cancelled instead of blocking the book; orders priced more than 10× from the last trade are refused | `beaaba3` (7 Oct 2026) |
+| 2,670,700 | Fri 2026-10-16 11:13 UTC (active) | **Test USDC stops counting as margin**: it counts 0 toward margin and new deposits of it are refused; USDC already deposited can be withdrawn any time | `8db0944` (13 Oct 2026) |
 | 3,102,100 | Mon 2026-10-26 14:39 UTC (active) | **Bounded mark price** (at most 2% a block toward the median of the last trade, best bid and best ask) and **circuit breaker** (a mark at 3x or a third of the epoch's opening halts the market); liquidations fill within 5% of the mark; ARB/USD relisted on $0.0001 ticks; anyone can add MRSN to the insurance fund | `9486125` (21 Oct 2026): `engine.mark_price_height` |
-| 3,720,600 | Tue 2026-11-10 ~12:00 UTC (live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades)) | **Restart grace**: one bad epoch (a restart, an upgrade, a short outage) no longer jails a validator, only a second bad epoch in a row does. **Delegators' full share**: D / (S + D) of the validator's block reward before commission (S self-stake, D delegations) instead of D / (S + 2D); the shortfall since 27 Oct 2026 is paid from the treasury. **Block timestamps never go back**: a block stamped earlier than its parent is invalid | `93cd5c1` (6 Nov 2026): built into the binary |
+| 3,720,600 | Tue 2026-11-10 11:19 UTC (active) | **Restart grace**: one bad epoch (a restart, an upgrade, a short outage) no longer jails a validator, only a second bad epoch in a row does. **Delegators' full share**: D / (S + D) of the validator's block reward before commission (S self-stake, D delegations) instead of D / (S + 2D); the shortfall since 27 Oct 2026 is paid from the treasury. **Block timestamps never go back**: a block stamped earlier than its parent is invalid | `93cd5c1` (6 Nov 2026): built into the binary |
+| 4,567,200 | Mon 2026-11-30 16:07 UTC (active) | **Contract calls into the order-book and staking precompiles**: a reverted call frame also undoes the order-book and staking changes made inside it | `0b3596d` (24 Nov 2026) |
 
 ETAs assume the observed block time (~2.1 s: missed leader slots stretch the nominal 2 s) and drift by tens of minutes over a day. The live countdown is on the explorer's [Protocol upgrades](https://explorer.mersennet.com/upgrades) page and the terminal's [staking page](https://trade.mersennet.com/staking), or `GET https://trade.mersennet.com/api/v1/protocol/switches`. The same explorer page keeps the record of **completed** upgrades: the block's actual timestamp next to the estimate that was on record and the difference between them (`GET /api/v1/protocol/upgrades`).
 
@@ -6848,13 +6852,13 @@ source: https://docs.mersennet.com/getting-started/overview/
 ---
 
 
-**Mersennet** is an EVM-compatible Layer 1 with two things most chains don't have: a **native order matching engine (MersennetOrders)** built into the execution layer, and **account-level privacy** with verifiable state. Your Solidity contracts deploy unchanged, and they can place, fill, and cancel orders on a real order book atomically, inside the same transaction.
+**Mersennet** is an EVM-compatible Layer 1 with two things most chains don't have: a **native order matching engine (MersennetOrders)** built into the execution layer, and **account-level privacy** with verifiable state. Solidity tools work unchanged, and your contracts can place, fill, and cancel orders on a real order book atomically, inside the same transaction.
 
 ## Why Mersennet?
 
 | Feature | Mersennet |
 |---------|-------------|
-| **EVM Compatibility** | Deploy existing Solidity contracts without modification |
+| **EVM Compatibility** | Prague rules; Solidity tools work unchanged (three block values still differ from Ethereum on the testnet: [details](/resources/faq/#does-the-evm-behave-exactly-like-ethereum)) |
 | **Block Time** | ~2 seconds with immediate BFT finality |
 | **Native CLOB** | MersennetOrders, on-chain order matching with EVM composability |
 | **Account-level privacy** | Shielded accounts, ZK risk checks, and shielded orders (privacy hard fork) |
@@ -6865,12 +6869,12 @@ source: https://docs.mersennet.com/getting-started/overview/
 
 ## Key Capabilities
 
-- **EVM Compatibility**: Use Hardhat, Foundry, Remix, and all standard Ethereum tooling. Your contracts work as-is.
-- **Fast Finality**: ~2 second blocks, finalized by a 2/3-stake vote quorum: no confirmations to wait for and no reorgs.
+- **EVM Compatibility**: The EVM runs Prague rules; Hardhat, Foundry, Remix and all standard Ethereum tooling work unchanged. On this testnet `block.timestamp`, `blockhash` and `block.coinbase` do not yet return what Ethereum returns, so contracts that depend on time or block hashes do not behave as on Ethereum yet; a coming release changes this ([details](/resources/faq/#does-the-evm-behave-exactly-like-ethereum)).
+- **Fast Finality**: ~2 second blocks, finalized by a 2/3-stake vote quorum. A finalized block never changes; a block not yet finalized can be rolled back after a network split (the RPC's `finalized` and `safe` block tags tell them apart).
 - **MersennetOrders**: A native central limit order book (CLOB) accessible via EVM precompile, enabling DeFi strategies that combine smart contracts with order matching in a single transaction.
 - **Account-level privacy** (privacy hard fork, not yet active): shielded accounts will conceal balances, positions and order flow, with zero-knowledge risk checks in place of public liquidations. Today's testnet is transparent, with keeper liquidations from block 1,605,600. See [Privacy on Mersennet](/privacy/overview/).
 - **Verifiable state**: Every block's state transition is proven with SP1 (development-prover mode on the current testnet), designed to be wrapped into a Groth16 proof an Ethereum contract can verify, so the chain is checkable from a succinct proof.
-- **BFT Proof-of-Stake**: Deterministic leader rotation with timeout failover, signed finality votes from every validator, benching and escalating jail (1, 2, 4, 8, 16, 24 epochs) for missed leader slots, and slashing only for equivocation.
+- **BFT Proof-of-Stake**: Deterministic leader rotation with timeout failover, signed finality votes from every validator, benching and escalating jail (1, 2, 4, 8, 16, 24 epochs) for missed leader slots. Downtime is never slashed (a validator that misses too many slots is jailed); penalties for double-signing are planned before mainnet.
 - **Mersenne-prime supply cap**: A hard ceiling of 2⁸⁹ − 1 wei (≈618.97M MRSN), with halving block rewards and structured tokenomics. Block-reward emission converges to ≈154.72M MRSN, well below the cap.
 
 ## Built for Developers
@@ -6963,7 +6967,7 @@ Everything on the Mersennet testnet is open to anyone: trading, staking, the val
 |---|---|---|---|
 | Get testnet MRSN | 1 min | a wallet | [1. Faucet](#1-get-testnet-mrsn) |
 | Trade perpetuals on the on-chain order book | 5 min | MRSN | [2. Trade](#2-trade) |
-| Run a full node | 5 min | a Linux server | [3. Run a node](#3-run-a-node) |
+| Run a full node | about 30 min | a Linux server | [3. Run a node](#3-run-a-node) |
 | Produce blocks as a validator | 5 min after step 3 | 1,000 MRSN | [4. Become a validator](#4-become-a-validator) |
 | Earn a share of block rewards without a server | 2 min | MRSN | [5. Delegate](#5-delegate) |
 | Deploy a contract | 10 min | Hardhat or Foundry | [6. Build](#6-build) |
@@ -6991,8 +6995,8 @@ The installer verifies the signed release, restores the latest state snapshot an
 
 The validator set is **permissionless** since block 1,348,200 (Mon 14 Sep 2026, 09:32 UTC). With your node verified, open [trade.mersennet.com/staking](https://trade.mersennet.com/staking) with the operator wallet, choose a self-stake of at least **1,000 MRSN** (one faucet claim) and press **Bond & register**. From the next hourly epoch your node signs blocks and earns block rewards.
 
-- The top **12** by self-stake + delegations are active, the top **50** from block 2,127,600 (Sat 3 Oct 2026); the rest are on standby.
-- Miss more than **20%** of your leader slots in an epoch and you sit out the next one (since block 1,569,600: three missed slots bench you for the rest of the epoch, and consecutive jails escalate 1, 2, 4, 8, 16, 24 epochs). Nothing is slashed for downtime; only equivocation is.
+- Up to **50** validators are active, ranked by self-stake + delegations (the limit was 12 until block 2,127,600, Sat 3 Oct 2026); the rest are on standby.
+- Miss more than **20%** of your leader slots in two epochs in a row and you sit out the next one: since block 3,720,600 a single bad epoch (a restart, an upgrade) does not jail you, and an epoch is judged only when you had at least 5 leader slots in it or were benched. Since block 1,569,600, three or more missed slots that are also at least a tenth of the slots you proposed bench you for the rest of the epoch, and consecutive jails escalate 1, 2, 4, 8, 16, 24 epochs. Downtime is never slashed (a validator that misses too many slots is jailed); penalties for double-signing are planned before mainnet.
 - Leave with one click; self-stake unbonds in **7,200 blocks (~4 h)**.
 - **Keep the node on the current release.** Consensus rules change at announced heights ([schedule](/getting-started/network-info/#protocol-upgrades)); the staking page shows *upgrade required* next to your node when it is behind, and the upgrade is the install command again.
 
@@ -7004,7 +7008,7 @@ No server? Delegate MRSN to any validator on the [staking page](https://trade.me
 
 ## 6. Build
 
-Mersennet is EVM-equivalent: Hardhat, Foundry, ethers and viem work unchanged. Deploy in ten minutes with the [Hardhat](/developers/quick-start/hardhat/) or [Foundry](/developers/quick-start/foundry/) quick start, call the order book from Solidity ([DeFi integration](/developers/contracts/defi-integration/)), or use the [JSON-RPC](/developers/rpc/methods/) and [SDKs](/developers/sdks/javascript/).
+The EVM runs Prague rules and Solidity tools work unchanged: Hardhat, Foundry, ethers and viem. On this testnet `block.timestamp`, `blockhash` and `block.coinbase` do not yet return what Ethereum returns, so contracts that depend on time or block hashes do not behave as on Ethereum yet; a coming release changes this ([details](/resources/faq/#does-the-evm-behave-exactly-like-ethereum)). Deploy in ten minutes with the [Hardhat](/developers/quick-start/hardhat/) or [Foundry](/developers/quick-start/foundry/) quick start, call the order book from Solidity ([DeFi integration](/developers/contracts/defi-integration/)), or use the [JSON-RPC](/developers/rpc/methods/) and [SDKs](/developers/sdks/javascript/).
 
 ## 7. Points
 
@@ -7105,7 +7109,7 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 <CardGrid>
   <Card title="Deploy in minutes" icon="rocket">
-    Hardhat, Foundry, ethers: all unchanged. Chain ID `131071`, ~2s blocks, EVM Prague.
+    Hardhat, Foundry, ethers: all unchanged. Chain ID `131071`, ~2s blocks, EVM Prague. On the testnet `block.timestamp`, `blockhash` and `block.coinbase` do not yet return what Ethereum returns ([details](/resources/faq/#does-the-evm-behave-exactly-like-ethereum)).
 
     [Deploy with Hardhat](/developers/quick-start/hardhat/) ·
     [Deploy with Foundry](/developers/quick-start/foundry/)
@@ -7759,11 +7763,11 @@ Notable milestones and updates for the Mersennet ecosystem.
 
 ### The Network Heals Itself After a Split
 
-- **30 Nov 2026, release `4550b8b`** (no protocol switch, no deadline; recommended for every validator and node operator; [install command](/validators/run-a-node/#step-2--install-one-command), x86-64 and ARM64). If part of the network loses contact with the rest for a while, the two parts keep producing blocks without finality. Until now, getting back to one chain after contact returned needed operators to reset their nodes; with this release the nodes agree on one chain by themselves within about a minute, and finality comes back. Nodes on older builds keep working alongside it. **For developers**: [`eth_getBlockByNumber`](/developers/rpc/methods/#eth_getblockbynumber) accepts `"finalized"` and `"safe"` (the latest block a 2/3 quorum finalized, never undone), plus `"earliest"` and `"pending"`.
+- **30 Nov 2026, release `4550b8b`** (no protocol switch, no deadline; recommended for every validator and node operator; [install command](/validators/run-a-node/#step-2--install-one-command), x86-64 and ARM64). If part of the network loses contact with the rest for a while, the two parts keep producing blocks without finality. Until now, getting back to one chain after contact returned needed operators to reset their nodes; with this release the nodes agree on one chain by themselves within about a minute, and finality comes back. Nodes on older builds keep working alongside it. **For developers**: [`eth_getBlockByNumber`](/developers/rpc/methods/#eth_getblockbynumber) accepts `"finalized"` and `"safe"` (the latest block a 2/3 quorum finalized, never undone), plus `"pending"` and `"earliest"` (the public RPC does not serve block 0, so `"earliest"` returns `null` there).
 
 ### Precompile Calls from Contracts
 
-- **24 Nov 2026, release `0b3596d`**, required before block 4,567,200 (Mon 30 Nov 2026, ~11:50 UTC; live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades)). A consensus fix for how the order-book and staking precompiles handle calls made from contracts. Validators upgrade with the [install command](/validators/run-a-node/#step-2--install-one-command) (keys, identity and state are kept); a node still on an older build at that block falls out of step and is jailed. Wallets, traders and apps need to do nothing.
+- **24 Nov 2026, release `0b3596d`**, required before block 4,567,200 (passed Mon 30 Nov 2026, 16:07 UTC). A consensus fix for how the order-book and staking precompiles handle calls made from contracts. Validators upgrade with the [install command](/validators/run-a-node/#step-2--install-one-command) (keys, identity and state are kept); a node still on an older build at that block falls out of step and is jailed. Wallets, traders and apps need to do nothing.
 
 ### Smaller Disks, Nodes That Heal Themselves
 
@@ -7771,7 +7775,7 @@ Notable milestones and updates for the Mersennet ecosystem.
 
 ### Restart Grace, Delegators' Full Share
 
-- **6 Nov 2026, release `93cd5c1`**, required before block 3,720,600 (Tue 10 Nov 2026, ~12:00 UTC; live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades)). At that block: one bad epoch (a restart, an upgrade, a short outage) no longer jails a validator, only a second bad epoch in a row does; delegators earn D / (S + D) of their validator's block reward before commission instead of D / (S + 2D), and what they were underpaid since 27 Oct 2026 is paid from the treasury; a block stamped earlier than its parent is invalid. Upgrading is the [install command](/validators/run-a-node/#step-2--install-one-command) again.
+- **6 Nov 2026, release `93cd5c1`**, required before block 3,720,600 (passed Tue 10 Nov 2026, 11:19 UTC). At that block: one bad epoch (a restart, an upgrade, a short outage) no longer jails a validator, only a second bad epoch in a row does; delegators earn D / (S + D) of their validator's block reward before commission instead of D / (S + 2D), and what they were underpaid since 27 Oct 2026 is paid from the treasury; a block stamped earlier than its parent is invalid. Upgrading is the [install command](/validators/run-a-node/#step-2--install-one-command) again.
 - **5 Nov 2026, network fees in MRSN and dollars** on the explorer, docs, faucet and order ticket, and the [Account summary](https://trade.mersennet.com/account) page: what a wallet made on trading, the maker vault, staking, its node and referrals.
 
 ---
@@ -7798,7 +7802,7 @@ Notable milestones and updates for the Mersennet ecosystem.
 
 ### Open Validator Set, Snapshot Sync, Verified Node Runners
 
-- **30 Sep 2026 release: up to 50 validators from block 2,127,600 (Sat 3 Oct 2026, ~16:00 UTC; live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades))**. Validators must be on it before then. The active set grows from 12 to 50 at that epoch boundary, so every registered validator with the minimum self-stake produces blocks; ranking by stake still decides if more than 50 register. **Memory**: the state database's page cache is bounded (`engine.state_cache_bytes`, 512 MiB by default, instead of the storage library's default). **Fee-share fix**: since block 1,969,200 a producing node credited the proposer's 25% share of its own blocks' base fees to the wrong operator, so each validator's local state drifted slightly from the network's; the chain and its blocks were never affected. Fixed on the producing side; validators re-run the installer with `--reset-state` once after upgrading. **Relay fix**: a node kept re-sending a pending transaction without its signed envelope once an internal cache had cleared itself, so peers dropped it; on 29 Sep 2026 this stranded the market maker and stopped fills from 17:03 to 17:52 UTC. The envelopes of transactions still waiting are now kept. `mersennet_validatorSet` adds `params.maxValidatorsHeight` / `params.maxValidatorsAfter`.
+- **30 Sep 2026 release: up to 50 validators from block 2,127,600 (passed Sat 3 Oct 2026, 14:39 UTC)**. Validators must be on it before then. The active set grows from 12 to 50 at that epoch boundary, so every registered validator with the minimum self-stake produces blocks; ranking by stake still decides if more than 50 register. **Memory**: the state database's page cache is bounded (`engine.state_cache_bytes`, 512 MiB by default, instead of the storage library's default). **Fee-share fix**: since block 1,969,200 a producing node credited the proposer's 25% share of its own blocks' base fees to the wrong operator, so each validator's local state drifted slightly from the network's; the chain and its blocks were never affected. Fixed on the producing side; validators re-run the installer with `--reset-state` once after upgrading. **Relay fix**: a node kept re-sending a pending transaction without its signed envelope once an internal cache had cleared itself, so peers dropped it; on 29 Sep 2026 this stranded the market maker and stopped fills from 17:03 to 17:52 UTC. The envelopes of transactions still waiting are now kept. `mersennet_validatorSet` adds `params.maxValidatorsHeight` / `params.maxValidatorsAfter`.
 - **27 Sep 2026, the terminal is open source.** [`mersennet/trade`](https://github.com/mersennet/trade) (terminal, API, indexer, market-making bots) is public under the Business Source License 1.1, like the node: run your own terminal, API or indexer against a Mersennet network freely; other networks need a commercial license; Apache-2.0 from 2030-09-30. Contributions need the CLA in the repository. Same day, from community feedback: exact point totals with progress measured against the next tier's threshold, uniform two-decimal delegation columns, a copy button on the node upgrade command, a bolder upgrade notice, "Sep" everywhere. State snapshots are now taken on an app host and mirrored to the public RPC node, which no longer restarts four times a day.
 - **29 Sep 2026, two consensus switches live at block 1,969,200 (16:40 UTC)**, from release `9be4f83`. **Order-book errors as reverts**: a refused order-book or staking call returns its reason (`Error(string)`) and charges 20k gas instead of the whole limit; `eth_call` returns the reason too. **Gas-price floor and fee split**: the base fee never falls below 1 gwei; of what each block collects 50% goes to the protocol treasury, 25% to the block proposer, 25% is burned ([details](/architecture/tokenomics/#transaction-fees)). Also in this release: rewards and fee shares are credited so that an account first seen through an RPC balance query still exists on every node (a latent state-root divergence).
 - **26 Sep 2026 release `b7c75ff`** (operational, no consensus change): a graceful restart can no longer orphan a block: the node stops producing the moment shutdown is requested and waits for an in-flight block to reach its peers. `mersennet --help` prints the options; unknown arguments are rejected; the binary no longer starts the developer devnet demo when run without a configuration. The market maker now sizes its quotes to the Maker Vault's collateral and backs off when its orders revert on chain; the vault manager pushes deposits in whole MRSN (a rounding bug had left them idle since the settlement switch). New public health check `GET /api/v1/health/exchange` (fills, order-book revert ratio, maker quoting, vault collateral, indexer lag) on the [status page](https://status.mersennet.com); the explorer's Network page shows the 24 h transaction success rate.
@@ -7810,12 +7814,12 @@ Notable milestones and updates for the Mersennet ecosystem.
 - **Verified node runners**: a node signs its operator's wallet; verification is automatic within ~10 minutes; 500 points a day; verified nodes appear on the explorer's Network page.
 - Second public RPC node with automatic failover; state snapshots every 6 hours with snapshot-based auto-heal on the fleet.
 - **First outside validator** registered and produced its first epochs on 15 Sep 2026; the incident it exposed (a restarted node forgot the open set until the next boundary) is fixed: the active set is restored on startup. **Every block is also pushed over TCP** (UDP fragments can be dropped by some providers). **Leader failover round 8 s** (was 19 s). **Escalating jail** for consecutive offences from block 1,569,600 (Sat 19 Sep 2026 19:23 UTC): 1, 2, 4, 8, 16, 24 epochs.
-- **Rewards to the operator wallet** from block 1,440,000 (16 Sep 2026): a validator's block reward is credited to the wallet that registered it instead of the node key. **Large transactions over TCP**: transactions that do not fit a UDP datagram (contract deployments near the 24 KB code limit) are delivered peer-to-peer like large blocks. Node builds report their git sha in `web3_clientVersion` (`Mersennet/0.7.0-f67d812` on the current release). **Every node proposes and votes while it is in the active set**: a registered community node joins at the epoch boundary without a restart or mode switch. **Compact gossip encoding** from block 1,440,000 (base64 payloads, ~2.8× less bandwidth; nodes older than release `9e3a508` cannot follow past that height; re-run the installer).
+- **Rewards to the operator wallet** from block 1,440,000 (16 Sep 2026): a validator's block reward is credited to the wallet that registered it instead of the node key. **Large transactions over TCP**: transactions that do not fit a UDP datagram (contract deployments near the 24 KB code limit) are delivered peer-to-peer like large blocks. Node builds report their git sha in `web3_clientVersion` (today `Mersennet/0.7.0-4550b8b`). **Every node proposes and votes while it is in the active set**: a registered community node joins at the epoch boundary without a restart or mode switch. **Compact gossip encoding** from block 1,440,000 (base64 payloads, ~2.8× less bandwidth; nodes older than release `9e3a508` cannot follow past that height; re-run the installer).
 - **Trade terminal, 17 Sep 2026**: Stop, Stop-limit, Trailing stop and TWAP orders (armed in the browser, executed as signed orders when triggered), Scale ladders; referral points (10% of referee trading points, wallet-signed attribution) and a weekly sprint (top 3 by volume, 3,000 / 2,000 / 1,000 bonus points); leaderboard Points board; truthful fee display (no trading fees on the testnet); self-hosted fonts, static announcement line, AA-contrast labels, phone-sized touch targets and a full-height mobile order sheet; `/api/v1/stats` aggregates cached (was 0.9-1.9 s per call). Market-maker and taker bots tuned so candles no longer span three ticks; automated test markets hidden from the market list.
-- **Planned, not yet released: full-history RPC**. `eth_getBlockByNumber`/`ByHash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt` and `eth_getLogs` will answer for every block a node holds on disk (today: only the most recent ~2,000 blocks, so a wallet asking for a receipt an hour later gets `null`); a persisted hash index will be built in the background after upgrade (whole chain in ~5 minutes); `eth_getLogs` will span up to 2,000 blocks per call.
-- **18 Sep 2026 release, active from block 1,605,600 (Sun 20 Sep 2026, ~16:30 UTC; live estimate on the [upgrades page](https://explorer.mersennet.com/upgrades))**: **Settlement.** One collateral unit becomes **one MRSN** (`depositCollateral(100)` escrows 100 MRSN; balances from before the switch are divided by 10¹⁸ once; they were wei-backed units), **realized PnL is settled into collateral at every fill** (previously it was tracked per position but never paid: a profitable close left collateral unchanged), **10% initial margin** (10× max) and **5% maintenance with keeper liquidations**: anyone can call `liquidate(address)`; the account's positions are closed on the book, its PnL settles, a 1% fee on the closed notional is split between the keeper and the insurance fund, and the fund covers what the collateral could not (`mersennet_orders_getLiquidatable` feeds keepers; the network runs one). Reducing a position is always allowed, however deep under water. **Self-trade prevention** (your own resting order is cancelled rather than filled: no printing volume against yourself), and a `badDebt` counter for losses that exceed an account's collateral. New RPC `mersennet_orders_getProtocol` reports every CLOB switch and parameter. The maker vault was redeployed for the new units at `0xe77F94c4Bf7D6d2E2371aFdE440a0b9b8a567725` (the first deployment was retired before it held a deposit). Also: the CLOB and staking precompiles authorise on the **call frame's caller** (`msg.sender`) instead of the transaction origin. Found while wiring the maker vault: a contract calling the precompile acted as whoever sent the transaction, so contracts could not own order-book accounts, and any contract a user interacted with could have placed orders (or, after 19 Sep 2026, granted an agent) on that user's account. From the switch, contracts hold their own collateral and positions and the vault's deposits open. `mersennet_orders_getAgents` reports `frameCallerHeight`. Same-day app work: order-book grouping follows the market tick, price inputs step by the tick, "Place your first order" prefills a 1-unit market buy, LP points on the Points page and leaderboard, vault position on the portfolio, explorer depth refreshes live, validator tables show node builds, client-side errors are reported to ops.
+- **Full-history RPC** (released in September 2026). `eth_getBlockByNumber`/`ByHash`, `eth_getTransactionByHash`, `eth_getTransactionReceipt` and `eth_getLogs` answer for every block a node holds on disk (before, only the most recent ~2,000 blocks); the public RPC serves every block from block 1 (block 0 is not served), and `eth_getLogs` takes at most 2,000 blocks per call.
+- **18 Sep 2026 release, active from block 1,605,600 (passed Sun 20 Sep 2026, 16:29 UTC)**: **Settlement.** One collateral unit becomes **one MRSN** (`depositCollateral(100)` escrows 100 MRSN; balances from before the switch are divided by 10¹⁸ once; they were wei-backed units), **realized PnL is settled into collateral at every fill** (previously it was tracked per position but never paid: a profitable close left collateral unchanged), **10% initial margin** (10× max) and **5% maintenance with keeper liquidations**: anyone can call `liquidate(address)`; the account's positions are closed on the book, its PnL settles, a 1% fee on the closed notional is split between the keeper and the insurance fund, and the fund covers what the collateral could not (`mersennet_orders_getLiquidatable` feeds keepers; the network runs one). Reducing a position is always allowed, however deep under water. **Self-trade prevention** (your own resting order is cancelled rather than filled: no printing volume against yourself), and a `badDebt` counter for losses that exceed an account's collateral. New RPC `mersennet_orders_getProtocol` reports every CLOB switch and parameter. The maker vault was redeployed for the new units at `0xe77F94c4Bf7D6d2E2371aFdE440a0b9b8a567725` (the first deployment was retired before it held a deposit). Also: the CLOB and staking precompiles authorise on the **call frame's caller** (`msg.sender`) instead of the transaction origin. Found while wiring the maker vault: a contract calling the precompile acted as whoever sent the transaction, so contracts could not own order-book accounts, and any contract a user interacted with could have placed orders (or, after 19 Sep 2026, granted an agent) on that user's account. From the switch, contracts hold their own collateral and positions and the vault's deposits open. `mersennet_orders_getAgents` reports `frameCallerHeight`. Same-day app work: order-book grouping follows the market tick, price inputs step by the tick, "Place your first order" prefills a 1-unit market buy, LP points on the Points page and leaderboard, vault position on the portfolio, explorer depth refreshes live, validator tables show node builds, client-side errors are reported to ops.
 - **17 Sep 2026 release, active since block 1,569,600 (Sat 19 Sep 2026 19:23 UTC; announced for ~19:00, 24 min late against the announcement, 2 s against the live estimate)**: **Agent delegation** on the CLOB precompile: `setAgent(agent, expiresAtBlock)` lets a second key place and cancel orders *as* the granting account (never deposit or withdraw); the terminal's one-click trading now runs on it, so orders, positions and history stay on your main wallet while a browser key signs silently (`mersennet_orders_getAgents`). **Finer ticks**: MRSN, SOL and ARB move to `priceScale` 100 ($0.01 ticks); resting orders, positions and last prices are rescaled in place at the switch and `mersennet_orders_getMarkets` exposes `priceScale`. **Maker vault** (`0xe77F94c4Bf7D6d2E2371aFdE440a0b9b8a567725`; deposits open at block 1,605,600): pool MRSN behind the market maker, shares at NAV, LP points (0.1 per MRSN-day), withdraw any time from the free reserve. **Launch dashboard** endpoint `/api/v1/stats/launch` (humans vs bots per day). Release notes and switch reminders are posted to Telegram automatically.
-- **Benching (16 Sep 2026 build, active since block 1,569,600)**: a validator that misses 3 leader slots in an epoch leaves the leader rotation until the boundary, so the network spends three failover rounds on a dead leader instead of an hour of them; it keeps voting and its stake, and the boundary jails it as before. **Self-healing nodes**: a node whose head has not moved for five minutes while the network is 60+ blocks ahead exits and is restarted by systemd (`watchdog` config section; never fires on a network-wide halt). The redb storage backend now persists the validator registry like sled. The staking page and `mersennet-check` flag a node that is behind the current release, with the next protocol switch height.
+- **Benching (16 Sep 2026 build, active since block 1,569,600)**: a validator that misses at least 3 leader slots in an epoch, and at least a tenth as many as the slots it proposed, leaves the leader rotation until the boundary, so the network spends three failover rounds on a dead leader instead of an hour of them; it keeps voting and its stake, and the boundary jails it as before. **Self-healing nodes**: a node whose head has not moved for five minutes while the network is 60+ blocks ahead exits and is restarted by systemd (`watchdog` config section; never fires on a network-wide halt). The redb storage backend now persists the validator registry like sled. The staking page and `mersennet-check` flag a node that is behind the current release, with the next protocol switch height.
 
 ## August 2026
 
@@ -7846,7 +7850,7 @@ The largest protocol upgrade to date, requiring a coordinated testnet re-genesis
 
 ### Trading Goes Live End-to-End
 
-- [trade.mersennet.com](https://trade.mersennet.com): live order books on 5 perp markets (MRSN, BTC, ETH, SOL, ARB), real trade tape, candles built from on-chain fills, realistic 8-hour funding
+- [trade.mersennet.com](https://trade.mersennet.com): live order books on 5 perp markets (MRSN, BTC, ETH, SOL, ARB), real trade tape, candles built from on-chain fills
 - Wallet flow verified end-to-end: faucet → signed transfer → collateral deposit → order resting on-chain
 - Foundation contracts redeployed on the fresh chain: Multicall3, WMRSN, MockUSDC/USDT/DAI (see [Deployed Contracts](/resources/contracts/))
 
@@ -7901,7 +7905,7 @@ source: https://docs.mersennet.com/resources/contracts/
 ---
 
 
-Reference of contracts deployed on Mersennet testnet (Chain ID 131071). All addresses below are live on the current chain (redeployed August 2026 after the fresh-genesis reset; addresses are unchanged from the previous chain).
+Reference of contracts deployed on Mersennet testnet (Chain ID 131071). All addresses below are live on the current chain (the foundation and mock token contracts were redeployed in August 2026 after the fresh-genesis reset, at the same addresses as on the previous chain; the Maker Vault was deployed in September 2026).
 
 :::caution[Testnet resets]
 Testnet state is only wiped at a re-genesis (last: August 2026); scheduled protocol upgrades keep state and addresses. After a re-genesis, contracts are redeployed and this page is updated. Treat this page as the source of truth for addresses.
@@ -7911,7 +7915,7 @@ Testnet state is only wiped at a re-genesis (last: August 2026); scheduled proto
 
 | Contract | Address | Description |
 |----------|---------|-------------|
-| **MersennetOrders** | `0x0000000000000000000000000000000000000100` | Native CLOB matching engine. `placeOrder`, `placeOrderExt`, `cancelOrder`, `createMarket` (permissionless listing, 100 MRSN fee), `depositCollateral`, `withdrawCollateral`, `depositTokenCollateral`, `withdrawTokenCollateral`, `getPosition`, `getCollateral`, `getTokenCollateral`, `getBestBidAsk`; `setAgent`, `revokeAgent`, `agentOf` (since block 1,569,600); `liquidate` (from block 1,605,600). Collateral (native MRSN and registered tokens like USDC) is fully escrowed at this address. |
+| **MersennetOrders** | `0x0000000000000000000000000000000000000100` | Native CLOB matching engine. `placeOrder`, `placeOrderExt`, `cancelOrder`, `createMarket` (permissionless listing, 100 MRSN fee), `depositCollateral`, `withdrawCollateral`, `depositTokenCollateral`, `withdrawTokenCollateral`, `getPosition`, `getCollateral`, `getTokenCollateral`, `getBestBidAsk`; `setAgent`, `revokeAgent`, `agentOf` (since block 1,569,600); `liquidate` (from block 1,605,600). Collateral (native MRSN and registered tokens) is fully escrowed at this address. The only registered token, the test USDC (MockUSDC), counts 0 toward margin and new deposits of it are refused since block 2,670,700. |
 | **MersennetStaking** | `0x0000000000000000000000000000000000000400` | Delegated staking and the open validator set. `delegate`, `undelegate`, `claimRewards`, `withdrawUnbonded`; `registerValidator`, `addSelfStake`, `unregisterValidator`, `rotateValidatorKey`. |
 
 ## Foundation
@@ -7949,7 +7953,7 @@ MockDAI:              0x27942c2cEE3e0e02377d01BFE6E74cefC9a9FD45
 ## ABI Links
 
 - **Block Explorer**: [https://explorer.mersennet.com](https://explorer.mersennet.com): search by address and view contract details.
-- **Source Code**: the contract sources ship with the node repository (Business Source License 1.1, publishing shortly); verified ABIs are on the explorer's contract pages.
+- **Source Code**: the contract sources (MIT licence) are kept in a separate repository that is not public yet and will be published. The explorer shows verified source and ABIs for Multicall3, WMRSN and the mock tokens; the Maker Vault is not verified there yet.
 - **Multicall3**: Standard [Multicall3](https://github.com/mds1/multicall3) ABI; compatible with wagmi/viem defaults.
 
 ## Usage Examples
@@ -8003,7 +8007,7 @@ source: https://docs.mersennet.com/resources/faq/
 
 ### Is Mersennet EVM compatible?
 
-Yes. Mersennet is fully EVM compatible. You can deploy Solidity contracts without modification using Hardhat, Foundry, or Remix. Standard tooling (ethers.js, wagmi, viem) works out of the box.
+Yes, with three differences on this testnet. The EVM runs Prague rules and Solidity tools work unchanged: you deploy with Hardhat, Foundry or Remix, and ethers.js, wagmi and viem work out of the box. On this testnet `block.timestamp`, `blockhash` and `block.coinbase` do not yet return what Ethereum returns, so contracts that depend on time or block hashes do not behave as on Ethereum yet; a coming release changes this. See [Does the EVM behave exactly like Ethereum?](#does-the-evm-behave-exactly-like-ethereum)
 
 ### What is the Chain ID?
 
@@ -8023,7 +8027,7 @@ Yes. Mersennet is fully EVM compatible. You can deploy Solidity contracts withou
 
 ### Does test USDC count as margin?
 
-Not from block 2,670,700 (16 Oct 2026, about 11:10 UTC). Anyone can mint it, so from that block it counts 0 toward margin and new USDC deposits are refused. USDC you deposited can be withdrawn any time from the terminal's Withdraw panel; trade with MRSN as collateral. The mock stablecoins stay useful for testing wallets, transfers and contracts.
+Not from block 2,670,700 (16 Oct 2026, 11:13 UTC). Anyone can mint it, so from that block it counts 0 toward margin and new USDC deposits are refused. USDC you deposited can be withdrawn any time from the terminal's Withdraw panel; trade with MRSN as collateral. The mock stablecoins stay useful for testing wallets, transfers and contracts.
 
 ### What is the max supply of MRSN?
 
@@ -8038,6 +8042,16 @@ The supply **cap** is **2⁸⁹ − 1 wei ≈ 618.97M MRSN** (a Mersenne prime) 
 ### How do I deploy a contract to Mersennet?
 
 Use Hardhat or Foundry with Mersennet as a network. Add the RPC URL `https://rpc.mersennet.com` and Chain ID `131071`. See [Deploy with Hardhat](/developers/quick-start/hardhat/) and [Deploy with Foundry](/developers/quick-start/foundry/).
+
+### Does the EVM behave exactly like Ethereum?
+
+Not yet. On this testnet three values a contract can read differ from Ethereum:
+
+- `block.timestamp` is always `1`, not the block's time.
+- `blockhash(n)` does not return the real hash of block `n`.
+- `block.coinbase` is the zero address (`0x0`), not the block proposer.
+
+Contracts that depend on time or block hashes (vesting, time locks, auctions, commit-reveal, on-chain randomness) do not behave as on Ethereum yet; `block.number` is correct. A coming release changes this.
 
 ### What wallets are supported?
 
@@ -8082,7 +8096,7 @@ No, and possibly. Testnet MRSN and everything built on it exist to exercise the 
 
 ### What is Mersennet Trade?
 
-Mersennet Trade is the perpetuals trading terminal built on the on-chain CLOB precompile (`MersennetOrders`): explicit bid/ask price discovery, limit and market orders, every action a signed transaction. Its spot page is an off-chain preview for UX testing, not on-chain trading. See [Mersennet Trade](/ecosystem/trade/).
+Mersennet Trade is the perpetuals trading terminal built on the on-chain CLOB precompile (`MersennetOrders`): explicit bid/ask price discovery, limit and market orders, every action a signed transaction. The terminal has no spot trading: its spot page is not available (it answers 404). See [Mersennet Trade](/ecosystem/trade/).
 
 ## Security
 
@@ -8151,15 +8165,15 @@ once, linked everywhere.
 
 **State root continuity**: Each block proof's public inputs include the previous roots; the bridge rejects any proof that doesn't extend the chain it has already accepted.
 
-**Domain separator**: A label like `MersennetChain-Poseidon-v0` mixed into every hash/derivation so values from one context can never be replayed in another.
+**Domain separator**: A label like `MersennetChain-Pedersen-v0` mixed into every hash/derivation so values from one context can never be replayed in another.
 
 ## Consensus & economics
 
-**Leader-gated BFT proof-of-stake**: Mersennet's live consensus: one deterministic leader per height with timeout failover; every validator re-executes the block and gossips a signed finality vote; final when >2/3 of stake commits (~2 s blocks). Downtime is benched and jailed, never slashed; only equivocation is slashed.
+**Leader-gated BFT proof-of-stake**: Mersennet's live consensus: one deterministic leader per height with timeout failover; every validator re-executes the block and gossips a signed finality vote; final when >2/3 of stake commits (~2 s blocks). Downtime is never slashed (a validator that misses too many slots is benched and jailed); penalties for double-signing are planned before mainnet.
 
 **HotStuff-2**: A two-phase BFT pipeline implemented in the node and benchmarked (~200 ms finality) as the roadmap upgrade path. Not live on the testnet.
 
-**Staking**: Validators bond MRSN directly; anyone else can delegate MRSN to a validator through the native staking precompile (`0x…0400`) and earn a share of its block rewards, minus commission. Undelegating starts an unbonding period. The validator set is open: any node can register with 1,000 MRSN self-stake and joins the active set (top 12 by self + delegated stake; 50 from block 2,127,600) at the next hourly epoch. See [Staking](/validators/staking/) and [Become a Validator](/validators/become-a-validator/).
+**Staking**: Validators bond MRSN directly; anyone else can delegate MRSN to a validator through the native staking precompile (`0x…0400`) and earn a share of its block rewards, minus commission. Undelegating starts an unbonding period. The validator set is open: any node can register with 1,000 MRSN self-stake and joins the active set (up to 50 validators, ranked by self + delegated stake; the limit was 12 until block 2,127,600) at the next hourly epoch. See [Staking](/validators/staking/) and [Become a Validator](/validators/become-a-validator/).
 
 **Halving schedule**: Block rewards start at 2⁶¹ − 1 wei (≈2.3 MRSN) and halve every 33,550,336 blocks (the 5th perfect number); total emission converges to ≈154.72M MRSN, well below the 2⁸⁹ − 1 wei (≈618.97M MRSN) supply cap. See [Tokenomics](/architecture/tokenomics/).
 

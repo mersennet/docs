@@ -51,4 +51,4 @@ The trade API mirrors the state for dashboards: `GET https://trade.mersennet.com
 - **Withdrawals can be delayed.** Collateral backing open positions cannot be pulled; the reserve covers normal withdrawals, a large one may need a retry.
 - **Testnet guard rails.** The manager can pause deposits, set a deposit cap, change the minimum deposit, change or revoke the agent, cancel orders and flatten positions in an emergency. Manager transfer is two-step (`transferManager` then `acceptManager`).
 
-The contract source is `contracts/src/orders/MakerVault.sol` in the node repository (Business Source License 1.1, publishing shortly); the deployed bytecode is verifiable on the explorer.
+The contract source (MIT licence) is kept in a separate repository that is not public yet and will be published; until then the vault is not verified on the explorer, and the interface above is what you need to read it.

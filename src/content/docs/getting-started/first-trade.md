@@ -61,7 +61,7 @@ Testnet participation is tracked on the [Points page](https://trade.mersennet.co
 - Other programs: 500 points a day for running a verified node, referrals (10% of a referee's trading points), and 0.1 LP point per MRSN per day in the [maker vault](/ecosystem/maker-vault/). All rates, tiers and the bug bounty: [Points: Season 1](/getting-started/points/).
 
 :::note[Units on testnet]
-Prices are quoted in USD; balances, PnL and equity are shown in MRSN. In the margin engine one MRSN of collateral counts as one dollar of margin (there is no MRSN/USD conversion on the testnet yet), so leverage and PnL read as if MRSN were the quote currency. MockUSDC (the test USDC) is also accepted as collateral at 90% weight.
+Prices are quoted in USD; balances, PnL and equity are shown in MRSN. In the margin engine one MRSN of collateral counts as one dollar of margin (there is no MRSN/USD conversion on the testnet yet), so leverage and PnL read as if MRSN were the quote currency. MRSN is the only collateral that counts: the test USDC (MockUSDC) counts 0 since block 2,670,700.
 :::
 
 :::note[Protocol upgrades]

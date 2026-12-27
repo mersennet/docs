@@ -3,7 +3,7 @@ title: "Deployed Contracts"
 description: "Addresses of the contracts and precompiles deployed on the Mersennet testnet (chain 131071): tokens, order book, staking and the maker vault."
 ---
 
-Reference of contracts deployed on Mersennet testnet (Chain ID 131071). All addresses below are live on the current chain (redeployed August 2026 after the fresh-genesis reset; addresses are unchanged from the previous chain).
+Reference of contracts deployed on Mersennet testnet (Chain ID 131071). All addresses below are live on the current chain (the foundation and mock token contracts were redeployed in August 2026 after the fresh-genesis reset, at the same addresses as on the previous chain; the Maker Vault was deployed in September 2026).
 
 :::caution[Testnet resets]
 Testnet state is only wiped at a re-genesis (last: August 2026); scheduled protocol upgrades keep state and addresses. After a re-genesis, contracts are redeployed and this page is updated. Treat this page as the source of truth for addresses.
@@ -13,7 +13,7 @@ Testnet state is only wiped at a re-genesis (last: August 2026); scheduled proto
 
 | Contract | Address | Description |
 |----------|---------|-------------|
-| **MersennetOrders** | `0x0000000000000000000000000000000000000100` | Native CLOB matching engine. `placeOrder`, `placeOrderExt`, `cancelOrder`, `createMarket` (permissionless listing, 100 MRSN fee), `depositCollateral`, `withdrawCollateral`, `depositTokenCollateral`, `withdrawTokenCollateral`, `getPosition`, `getCollateral`, `getTokenCollateral`, `getBestBidAsk`; `setAgent`, `revokeAgent`, `agentOf` (since block 1,569,600); `liquidate` (from block 1,605,600). Collateral (native MRSN and registered tokens like USDC) is fully escrowed at this address. |
+| **MersennetOrders** | `0x0000000000000000000000000000000000000100` | Native CLOB matching engine. `placeOrder`, `placeOrderExt`, `cancelOrder`, `createMarket` (permissionless listing, 100 MRSN fee), `depositCollateral`, `withdrawCollateral`, `depositTokenCollateral`, `withdrawTokenCollateral`, `getPosition`, `getCollateral`, `getTokenCollateral`, `getBestBidAsk`; `setAgent`, `revokeAgent`, `agentOf` (since block 1,569,600); `liquidate` (from block 1,605,600). Collateral (native MRSN and registered tokens) is fully escrowed at this address. The only registered token, the test USDC (MockUSDC), counts 0 toward margin and new deposits of it are refused since block 2,670,700. |
 | **MersennetStaking** | `0x0000000000000000000000000000000000000400` | Delegated staking and the open validator set. `delegate`, `undelegate`, `claimRewards`, `withdrawUnbonded`; `registerValidator`, `addSelfStake`, `unregisterValidator`, `rotateValidatorKey`. |
 
 ## Foundation
@@ -51,7 +51,7 @@ MockDAI:              0x27942c2cEE3e0e02377d01BFE6E74cefC9a9FD45
 ## ABI Links
 
 - **Block Explorer**: [https://explorer.mersennet.com](https://explorer.mersennet.com): search by address and view contract details.
-- **Source Code**: the contract sources ship with the node repository (Business Source License 1.1, publishing shortly); verified ABIs are on the explorer's contract pages.
+- **Source Code**: the contract sources (MIT licence) are kept in a separate repository that is not public yet and will be published. The explorer shows verified source and ABIs for Multicall3, WMRSN and the mock tokens; the Maker Vault is not verified there yet.
 - **Multicall3**: Standard [Multicall3](https://github.com/mds1/multicall3) ABI; compatible with wagmi/viem defaults.
 
 ## Usage Examples
