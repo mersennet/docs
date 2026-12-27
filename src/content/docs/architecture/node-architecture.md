@@ -134,7 +134,7 @@ Peer-to-peer communication layer:
 |------|---------|
 | `p2p.rs` | `P2pNetwork` and `NetworkNode`: peer management, message routing, block/tx/vote handling |
 | `net_transport.rs` | `TcpSync` (reliable block sync) and `UdpGossip` (low-latency tx/vote propagation) |
-| `noise.rs` | Noise Protocol Framework encryption for P2P channels |
+| `noise.rs` | Noise Protocol Framework module (reserved: not used by the gossip layer, so P2P messages are signed, not encrypted) |
 
 ## Execution Pipeline
 
@@ -150,7 +150,8 @@ When the block timer fires, the following sequence executes:
       ▼
   ┌─────────────────────────┐
   │  1. PROPOSER SELECTION  │  Consensus selects the leader by deterministic
-  │                         │  round-robin over the validator set
+  │                         │  round-robin over the address-sorted active set,
+  │                         │  skipping benched validators
   │                         │  ((height + round) mod count). If this node is
   │                         │  not the proposer, it waits for an incoming block.
   └────────────┬────────────┘
@@ -168,28 +169,25 @@ When the block timer fires, the following sequence executes:
   │                         │    a. Build revm::Env (caller, callee, value,
   │                         │       data, gas_limit, gas_price)
   │                         │    b. Execute via revm with MersennetOrders
-  │                         │       precompile at 0x0100
+  │                         │       precompile at 0x0100 (collateral
+  │                         │       deposits and withdrawals move native
+  │                         │       MRSN inside this call; there is no
+  │                         │       separate bridge step)
   │                         │    c. Collect ExecutionResult → Receipt
   │                         │    d. Update account states in StateBackend
   └────────────┬────────────┘
                │
                ▼
   ┌─────────────────────────┐
-  │  4. BRIDGE PROCESSING   │  Process cross-domain bridge messages:
-  │                         │    - EVM → MersennetOrders deposits
-  │                         │    - MersennetOrders → EVM withdrawals
+  │  4. STATE ROOT          │  Compute one binary Merkle root over every
+  │                         │  sorted key/value pair (accounts, storage,
+  │                         │  order book, validator registry, bridge
+  │                         │  queues). This becomes the block's state_root.
   └────────────┬────────────┘
                │
                ▼
   ┌─────────────────────────┐
-  │  5. STATE ROOT          │  Compute Merkle root over all account states
-  │                         │  (sorted address → serialized account data).
-  │                         │  This becomes the block's state_root.
-  └────────────┬────────────┘
-               │
-               ▼
-  ┌─────────────────────────┐
-  │  6. REWARD DISTRIBUTION │  Calculate block reward based on token
+  │  5. REWARD DISTRIBUTION │  Calculate block reward based on token
   │                         │  economics (≈2.3 MRSN/block, halving every
   │                         │  33,550,336 blocks). Distribute proportionally
   │                         │  to validators by stake weight.
@@ -197,17 +195,18 @@ When the block timer fires, the following sequence executes:
                │
                ▼
   ┌─────────────────────────┐
-  │  7. BROADCAST           │  Gossip the block to all peers. Every node
+  │  6. BROADCAST           │  Gossip the block to all peers. Every node
   │                         │  re-executes it and verifies the parent-hash
   │                         │  link and content-committing block hash.
   └────────────┬────────────┘
                │
                ▼
   ┌─────────────────────────┐
-  │  8. FINALIZATION        │  Each validator signs a finality vote over
+  │  7. FINALIZATION        │  Each validator signs a finality vote over
   │                         │  (height, block_hash) and gossips it. When
-  │                         │  votes cover ≥2/3 of stake, the height is
-  │                         │  final. Slashing evidence is processed.
+  │                         │  votes cover more than 2/3 of active stake,
+  │                         │  the height is final. Missed slots are
+  │                         │  counted for benching and jailing.
   │                         │  Metrics + WebSocket subscribers notified.
   └─────────────────────────┘
 ```
@@ -264,7 +263,8 @@ The state backend supports snapshots for:
 
 - **Crash recovery**: Restore to last consistent state on unexpected shutdown
 - **State sync**: Share state snapshots with new nodes joining the network
-- **Recent-window queries**: blocks, transactions and receipts for the ~2,048 most recent heights on the public RPC (state reads are always at the head; there is no archive mode)
+
+Public RPC nodes serve full block history: blocks, transactions and receipts back to block 1,348,200 at least. State reads are always at the head (there is no archive mode for past state).
 
 ## EVM Integration
 
@@ -357,12 +357,12 @@ After signing, the complete transaction includes the original fields plus the EC
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│  Signing payload (as above)                                   │
+│  Transaction fields (the signing payload plus data_len)       │
 │  chain_id(8) || nonce(8) || gas_price(32) || gas_limit(8)    │
-│  || to(20) || value(32) || data(N)                           │
+│  || to(20) || value(32) || data_len(4) || data(N)            │
 ├──────────────────────────────────────────────────────────────┤
 │  Signature                                                    │
-│  r(32) || s(32) || v(1)                                      │
+│  r(32) || s(32) || v(8)                                      │
 │                                                               │
 │  v = recovery_id + 35 + chain_id × 2   (EIP-155)            │
 └──────────────────────────────────────────────────────────────┘
