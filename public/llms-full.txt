@@ -8092,8 +8092,6 @@ Mersennet Trade is the perpetuals trading terminal built on the on-chain CLOB pr
 
 ## Security
 
-<a id="security"></a>
-
 ### How do I report a vulnerability?
 
 Email **security@mersennet.com** (or message an admin in the [Telegram group](https://t.me/Mersennet) and ask for a private channel). Please include steps to reproduce, the affected component (node, precompile, terminal, API, explorer, faucet) and, for chain issues, the block height. We acknowledge within 48 hours and keep you informed until the fix ships; credit in the changelog is yours if you want it, and valid reports earn 1,000 to 50,000 points under the [bug bounty](/getting-started/points/#bug-bounty). Do not test against other users' funds or run denial-of-service traffic: this is a public testnet, but people are using it. Every public web hostname (mersennet.com, trade, explorer, faucet, docs, status) publishes the same contact at `/.well-known/security.txt`.
