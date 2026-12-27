@@ -28,7 +28,7 @@ By the end of this tutorial you will have:
 
 - Node.js 20+ (the SDK targets modern `fetch` and `bigint`).
 - Testnet MRSN from the [faucet](/getting-started/faucet/).
-- The SDK: `npm install @mersennet/sdk` (public, MIT, published on npm; current version 0.1.3).
+- The SDK: `npm install @mersennet/sdk` (public, MIT, published on npm; current version 0.1.4).
 
 :::tip[When a call fails]
 Every RPC error code Mersennet returns is catalogued in the [error reference](/developers/rpc/errors/). Keep it open: the codes are specific, and the `data` field usually names the exact problem.
