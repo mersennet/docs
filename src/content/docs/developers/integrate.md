@@ -112,6 +112,7 @@ Read prices with the market's `priceScale` (`GET /api/v1/markets`): an on-chain 
 
 - **Contracts:** Hardhat and Foundry work as they are: [Hardhat](/developers/quick-start/hardhat/), [Foundry](/developers/quick-start/foundry/).
 - **SDKs:** [JavaScript](/developers/sdks/javascript/), [Python](/developers/sdks/python/) and [Go](/developers/sdks/go/).
+- **AI agents:** the [agent kit](https://github.com/mersennet/agent-kit) (MIT) has an MCP server that lets an agent read the network, prepare transactions for you to sign and, if you set it up, trade with a key you give it; a one-page guide for coding agents; and a small example bot.
 - **Indexers:** read blocks with `eth_getBlockByNumber` (a `newHeads` subscription is a good signal that one arrived, but its `parentHash` is not the parent's real hash, so it cannot detect a replaced block; a coming release fixes this) and treat blocks above `finalized` as replaceable.
 - **Your own node:** one command on a Linux server, x86-64 or ARM64: [Run a Node](/validators/run-a-node/).
 
