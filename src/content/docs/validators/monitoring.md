@@ -9,16 +9,16 @@ Running a validator requires 24/7 visibility into node health, consensus partici
 
 The network watches every registered validator and the nodes it can reach, and can message you on Telegram about yours. No software on your server: link your operator wallet once.
 
-1. Open the [staking page](https://trade.mersennet.com/staking) with the operator wallet connected. In the **Your node** card, click **Enable Telegram alerts**.
+1. Open the [staking page](https://trade.mersennet.com/staking) with the operator wallet connected. In the **Your node** card, find **Telegram alerts** and click **Enable**.
 2. Sign the message (a signature, not a transaction: nothing is sent on chain), then follow the `t.me/…?start=` link and press **Start** in the bot.
-3. The bot confirms the link and answers `/status` at any time with your validator's state, build and height. **Disable** in the same card unlinks it.
+3. The bot confirms the link and answers `/status` at any time with your validator's state, build and height. **Stop** in the same card unlinks it, and so does `/stop` in the chat.
 
 You are told when your validator:
 
 | Event | When |
 |---|---|
 | Changes status | pending → active, active → standby, jailed, exiting… with the reason |
-| Is benched | missed 3 leader slots this epoch; out of the rotation until the epoch boundary |
+| Is benched | missed 3 leader slots this epoch (at least a tenth of those it proposed); out of the rotation until the epoch boundary |
 | Is missing slots | 2+ missed leader slots and nothing proposed this epoch |
 | Is jailed | until which epoch, and the escalation count |
 | Falls behind | node height more than 300 blocks behind the chain (and again when it catches up) |
@@ -26,7 +26,7 @@ You are told when your validator:
 | Runs an old build | your build differs from the current release, with the upgrade command |
 | Faces a protocol upgrade | reminders ahead of each announced height |
 
-Traders can link the same bot from the account panel on the [trade page](https://trade.mersennet.com/trade) for liquidation warnings (equity within 1.6× of maintenance margin, and when an account becomes liquidatable) once the settlement upgrade is live.
+Traders can link the same bot from the account panel on the [trade page](https://trade.mersennet.com/trade) for liquidation warnings (equity within 1.6× of maintenance margin, and when an account becomes liquidatable) and for a message when their limit orders fill (at most one every ten minutes).
 
 ## Overview
 
@@ -45,11 +45,11 @@ Mersennet exposes metrics that you should monitor:
 | Metric | Description |
 |--------|-------------|
 | `mersennet_height` | Latest committed block height; should increase steadily |
-| `mersennet_total_stake` | Total staked MRSN across all validators |
-| `mersennet_block_tx_count` | Transaction count in the latest block |
+| `mersennet_bft_finalized_total` | Blocks this node has seen finalized by a 2/3 stake quorum; should increase steadily |
 | `mersennet_mempool_size` | Mempool size; high values may indicate congestion |
-| `mersennet_validators_active` | Number of active validators |
-| `mersennet_slashing_events` | Slashing evidence events by kind (slashing risk) |
+| `mersennet_blocks_produced_total` | Blocks this node produced (only on a node that produces blocks) |
+
+Per-block gauges such as `mersennet_total_stake`, `mersennet_validators_active` and `mersennet_block_tx_count` appear only on a node that produces blocks (a validator in the active set), from its first block after a start; a full node does not export them.
 
 :::tip
 The full metric list is exposed at the node's `/metrics` endpoint (served on the RPC port). See [Run a Node: Monitoring Setup](/validators/run-a-node/#monitoring-setup) for the complete table.
@@ -123,15 +123,14 @@ sudo systemctl start grafana-server
 Create panels for:
 
 - **Block height**: Graph of `mersennet_height` over time
-- **Total stake**: Gauge or stat for `mersennet_total_stake`
-- **Blocks this node proposed**: rate of `mersennet_blocks_produced_total` (stays at 0 on a full node or a validator outside the active set; track `mersennet_height` for liveness)
+- **Finality**: rate of `mersennet_bft_finalized_total`
+- **Blocks this node proposed**: rate of `mersennet_blocks_produced_total` (absent on a full node and on a validator that has not produced a block since it started; track `mersennet_height` for liveness)
 - **Pending transactions**: `mersennet_mempool_size`
-- **Active validators**: `mersennet_validators_active`
-- **Slashing events**: `mersennet_slashing_events` (critical for validators)
+- **Total stake** and **Active validators**: `mersennet_total_stake`, `mersennet_validators_active` (only on a node that produces blocks)
 
 ## Alert Rules
 
-Configure Prometheus alerting to catch issues before they cost you leader slots (benching, jailing) or, for equivocation only, stake.
+Configure Prometheus alerting to catch issues before they cost you leader slots (benching, jailing).
 
 ### Prometheus Alert Rules
 
@@ -150,16 +149,6 @@ groups:
         annotations:
           summary: "Mersennet block production stalled"
           description: "No new blocks in 5 minutes. Node may be out of sync or consensus may be stuck."
-
-      # Slashing events (slashing risk)
-      - alert: MersennetSlashingEvents
-        expr: increase(mersennet_slashing_events[1h]) > 0
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Validator slashing evidence recorded"
-          description: "Slashing evidence (double-sign) recorded in the last hour."
 
       # Low disk space (needs node_exporter on the host for the node_* metrics)
       - alert: MersennetLowDiskSpace
@@ -201,9 +190,9 @@ To send alerts to email, Slack, or PagerDuty:
 
 | Practice | Recommendation |
 |----------|----------------|
-| **Uptime** | Aim for 99.9%+: three missed leader slots bench you for the rest of the epoch; missing more than 20% of your slots jails you for the next one (1, 2, 4, 8, 16, 24 epochs for consecutive jails). No stake penalty, but no rewards either |
+| **Uptime** | Aim for 99.9%+: three missed leader slots (at least a tenth of those you proposed) bench you for the rest of the epoch; missing more than 20% of your slots in two epochs in a row jails you for the next one (1, 2, 4, 8, 16, 24 epochs for consecutive jails). No stake penalty; you keep your stake share of every block while active, lose the fee share of the blocks you miss, and earn nothing while jailed |
 | **Disk** | Monitor and expand before hitting 10% free |
-| **Peers** | At least one peer (`mersennet-check` → Peers). The whole network is a dozen or so reachable nodes; keep UDP and TCP 30303 open inbound to be reachable yourself |
+| **Peers** | At least one peer (`mersennet-check` → Peers). The public RPC node has about 30 peers and 24 community nodes are verified today; keep UDP and TCP 30303 open inbound to be reachable yourself |
 | **Backups** | Backup validator key and config; never expose the key |
 | **Alerts** | Route critical alerts to a channel you monitor 24/7 |
 

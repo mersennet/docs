@@ -1,6 +1,6 @@
 ---
 title: "Staking Guide"
-description: "Staking on Mersennet: self-stake and delegation, reward split and commission, unbonding, jailing, and slashing only for equivocation."
+description: "Staking on Mersennet: self-stake and delegation, reward split and commission, unbonding, benching and jailing (downtime is never slashed)."
 ---
 
 Staking is how you participate in Mersennet consensus and earn rewards. This guide covers how staking works, rewards, unbonding, and slashing conditions.
@@ -31,7 +31,7 @@ Delegation (staking MRSN with an existing validator without running a node) is *
 Delegators earn a share of the validator's block rewards (minus validator commission) under an F1-style accounting model. The [explorer's Validators page](https://explorer.mersennet.com/validators) shows each validator's delegated total and commission, and any address page shows its delegations, pending rewards, and unbonding entries. Read methods: `mersennet_staking_getValidators`, `mersennet_staking_getDelegation`, `mersennet_staking_getUnbonding` (see the [RPC reference](/developers/rpc/methods/)).
 
 :::tip[The validator set is open]
-Since block 1,348,200 anyone can register a node as a validator. Delegated stake counts toward a validator's ranking: the top 12 by self-stake + delegations form the active set at each epoch (1,800 blocks, ~1 h), the top 50 from block 2,127,600 (Sat 3 Oct 2026). See [Become a Validator](/validators/become-a-validator/).
+Since block 1,348,200 anyone can register a node as a validator. Delegated stake counts toward a validator's ranking: up to 50 validators, ranked by self-stake + delegations, form the active set at each epoch (1,800 blocks, ~1 h; 12 before block 2,127,600, 3 Oct 2026). See [Become a Validator](/validators/become-a-validator/).
 :::
 
 ## Minimum Stake
@@ -71,35 +71,34 @@ When you **unbond** (withdraw) staked MRSN:
 | **Mainnet** | To be published with the mainnet parameters (expected weeks, not hours) |
 
 :::note
-Unbonding entries are not slashed on the current testnet (equivocation slashing acts on the validator's consensus stake, not on delegations); the period exists so that stake cannot leave the moment a validator misbehaves. Tokens are withdrawable once it completes.
+Unbonding entries are not slashed on the current testnet; the period exists so that stake cannot leave the moment a validator misbehaves. Tokens are withdrawable once it completes.
 :::
 
 ## Slashing Conditions
 
-Only one offence is slashed, and the penalty falls on the validator's consensus stake (delegations are not reduced on the current testnet):
+Downtime is never slashed: it is handled by benching and jailing (below). Penalties for double-signing are planned before mainnet.
 
 ### Double-Signing
 
 | Aspect | Detail |
 |--------|--------|
 | **What** | Signing two different blocks at the same height |
-| **Base penalty** | 5% of stake |
-| **Consequence** | **Tombstoned**, permanently banned from the validator set |
+| **Penalty** | Planned before mainnet |
 | **Cause** | Running the same validator key on multiple nodes |
 
 :::danger
-Double-signing is permanent. A tombstoned validator cannot rejoin. Never duplicate your validator key across nodes.
+Never duplicate your validator key across nodes: two nodes with one key sign different blocks at the same height.
 :::
 
 ### Downtime (Missed Leader Slots)
 
 | Aspect | Detail |
 |--------|--------|
-| **What** | Missing more than **20%** of your leader slots in an epoch (judged only if you had at least 5 slots, or were benched) |
-| **Penalty** | **None on stake.** The validator is **jailed** for the following epoch and returns automatically; consecutive jails last 1, 2, 4, 8, 16 then 24 epochs (since block 1,569,600). Before that, three missed leader slots in an epoch **bench** it: out of the leader rotation until the boundary, still voting |
+| **What** | Missing more than **20%** of your leader slots in **two epochs in a row** (an epoch is judged only if you had at least 5 slots, or were benched; since block 3,720,600, before that one such epoch was enough) |
+| **Penalty** | **None on stake.** The first bad epoch is a warning (`lastEpochBad` in `mersennet_validatorSet`); after the second the validator is **jailed** for the following epoch and returns automatically; consecutive jails last 1, 2, 4, 8, 16 then 24 epochs (since block 1,569,600). Epochs without leader slots (jailed, standby) do not break the run, so a bad first epoch back from a jail jails again. Within an epoch, three missed leader slots that are at least a tenth of the slots it proposed **bench** it: out of the leader rotation until the boundary, still voting and still earning |
 | **Cause** | Node offline, network issues, slow hardware |
 
-Downtime is not slashed on the testnet: the cost is an epoch (~1 h, escalating for repeat offences) out of the set plus the rewards you did not earn. Keep the node online and upgraded; `mersennet-check` and the staking page show your proposed/missed slots for the current epoch.
+Downtime is never slashed. While in the active set a validator earns its stake share of every block, whether or not it proposed it; downtime costs the proposer fee share of the blocks it misses and, once jailed, all rewards for the jailed epochs (~1 h each, escalating for repeat offences). Keep the node online and upgraded; `mersennet-check` and the staking page show your proposed/missed slots for the current epoch.
 
 ## Summary
 
@@ -109,6 +108,6 @@ Downtime is not slashed on the testnet: the cost is an epoch (~1 h, escalating f
 | **Delegation** | Stake with validators to earn rewards without running a node; counts toward their ranking |
 | **Rewards** | Proportional to stake; credited automatically to the validator's operator wallet (from block 1,440,000) |
 | **Unbonding** | 7,200 blocks (~4 h) on testnet; tokens locked until the period ends |
-| **Slashing** | Double-sign (equivocation) → slashed; downtime → benched after 3 missed slots, jailed an epoch (1, 2, 4, 8, 16, 24 for repeats), no stake penalty |
+| **Slashing** | Downtime is never slashed: benched after 3 missed slots (at least a tenth of those proposed), jailed after a second bad epoch in a row (1, 2, 4, 8, 16, 24 epochs for repeats), no stake penalty. Penalties for double-signing (equivocation) are planned before mainnet |
 
 For operational details, see [Validator Overview](/validators/overview/) and [Monitoring & Alerts](/validators/monitoring/).

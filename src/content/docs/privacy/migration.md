@@ -7,7 +7,7 @@ description: "How transparent balances become shielded notes at the privacy hard
 Migration happens at the privacy hard fork, which has not yet activated on the public testnet. The SDK helpers below let wallets prepare for it today; shielded mutation methods currently return error `-32605`.
 :::
 
-At the privacy hard fork, the chain **automatically** snapshots every transparent EOA balance at the activation height and mints one shielded note per account for its owner. You do not submit a transaction to migrate: the migration is engine-driven and deterministic. The SDK migration helpers exist so wallets can *preview* the note the fork will mint (`planMigration`) and *confirm* afterwards that the minted note landed on chain (`confirmMigration`).
+At the privacy hard fork, a deterministic migration tool converts a snapshot of the pre-fork state into the starting state of the shielded chain, with one shielded note per account that holds a transparent balance. The tool runs offline (`migrate-genesis` in the node repository), and every validator loads the same resulting starting state, so all of them begin from the same note tree. You do not submit a transaction to migrate. The SDK migration helpers exist so wallets can *preview* the note the migration will create (`planMigration`) and *confirm* afterwards that the note is on chain (`confirmMigration`).
 
 Voluntary shielding of *new* funds after the fork is a separate operation, done with `mersennet_submitShield`.
 
@@ -16,14 +16,14 @@ Voluntary shielding of *new* funds after the fork is a separate operation, done 
 ```mermaid
 flowchart TD
   Plan["planMigration(...) (pre-fork preview)"] --> Review["Wallet shows the plan: amount, derived note, commitment"]
-  Review --> Fork["Privacy hard fork: chain mints one shielded note per account automatically"]
+  Review --> Fork["Privacy hard fork: validators start from the migrated state, one shielded note per account"]
   Fork --> Confirm["confirmMigration(...) (post-fork check)"]
   Confirm --> Verify["Verify on-chain commitment matches the derived note"]
   Verify --> Done["Funds now shielded"]
 ```
 
 1. **Plan (pre-fork)**: `planMigration` computes the migration note the fork will mint for each account, including its derived randomness and the expected note commitment, so the UI can show the user exactly what they will receive.
-2. **Fork**: at the activation height the chain snapshots transparent balances and mints the planned notes automatically. No user transaction is required.
+2. **Fork**: the migration tool converts a snapshot of transparent balances into the notes offline, and every validator starts the shielded chain from that same result at the activation height. No user transaction is required.
 3. **Confirm (post-fork)**: `confirmMigration` checks that the on-chain commitments match the planned notes, giving the wallet a deterministic success/failure signal.
 
 ## SDK helpers
@@ -50,7 +50,7 @@ const plan = planMigration(accounts); // accounts: MigrationNoteParams[]
 // plan.notes → derived notes + expected commitments
 // plan.totalsByAsset → per-asset totals for user review
 
-// 2. The hard fork mints the notes automatically at the activation height.
+// 2. At the fork, validators load the migrated starting state that holds these notes.
 
 // 3. Post-fork: confirm the result deterministically against the scanned notes
 const result = confirmMigration(accounts, scannedNotes);
